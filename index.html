@@ -418,6 +418,10 @@
             </select>
           </label>
           <div class="price-toolbar-actions">
+            <details class="price-preset" id="price-preset">
+              <summary class="btn ghost" title="一键填入官方价目">预设</summary>
+              <div class="price-preset-menu" id="price-preset-menu"></div>
+            </details>
             <button type="button" class="btn ghost" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里">补齐未配置</button>
             <button type="button" class="btn ghost" id="price-add-row">添加价目</button>
             <button type="button" class="btn ghost" id="price-add-profile">添加谷时字典</button>
@@ -450,6 +454,7 @@
         <div class="price-empty" id="price-empty" hidden>还没有价格。点「补齐未配置」按本机模型自动生成行。</div>
         <div class="settings-msg" id="price-msg" role="status" aria-live="polite"></div>
         <div class="settings-actions">
+          <span class="price-saved-at" id="price-saved-at"></span>
           <button type="button" class="btn primary" id="price-save">保存价格</button>
         </div>
       </div>

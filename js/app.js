@@ -1751,6 +1751,44 @@
   };
   const CUSTOM_OPT = "__custom__";
 
+  // 官方价目预设（元 / 百万 tokens）。基础价一律填「高峰 / 标准价」，
+  // 有空闲折扣的模型通过谷时字典打 5 折，这样非折扣时段就是官方原价。
+  const PRICE_PRESETS = [
+    {
+      id: "mimo",
+      name: "MiMo 官方价",
+      note: "3 个模型 · 不含谷时",
+      profiles: [],
+      entries: [
+        { model: "mimo-v2.6-pro", cache_read: 0.025, input: 3, output: 6, off_peak: "" },
+        { model: "mimo-v2.6-flash", cache_read: 0.02, input: 1, output: 2, off_peak: "" },
+        { model: "mimo-v2.6-pro-ultraspeed", cache_read: 0.25, input: 30, output: 60, off_peak: "" },
+      ],
+    },
+    {
+      id: "deepseek",
+      name: "DeepSeek 官方价（含谷时 5 折）",
+      note: "高峰价作基础价；工作日 9–12、14–18 点以外与周末全天 5 折",
+      profiles: [
+        {
+          id: "deepseek-offpeak",
+          name: "DeepSeek 谷时（5 折）",
+          rules: [
+            { days: "weekday", start: "00:00", end: "09:00", multiplier: 0.5 },
+            { days: "weekday", start: "12:00", end: "14:00", multiplier: 0.5 },
+            { days: "weekday", start: "18:00", end: "24:00", multiplier: 0.5 },
+            { days: "weekend", start: "00:00", end: "24:00", multiplier: 0.5 },
+          ],
+        },
+      ],
+      entries: [
+        { model: "deepseek-flash", cache_read: 0.04, input: 2, output: 8, off_peak: "deepseek-offpeak" },
+        { model: "deepseek-v4.1-flash", cache_read: 0.04, input: 2, output: 8, off_peak: "deepseek-offpeak" },
+        { model: "deepseek-v4-pro", cache_read: 0.3, input: 9, output: 27, off_peak: "deepseek-offpeak" },
+      ],
+    },
+  ];
+
   const priceState = {
     entries: [],
     profiles: [],
@@ -2107,6 +2145,69 @@
     msg.className = "settings-msg" + (cls ? " " + cls : "");
   }
 
+  function renderPricePresetMenu() {
+    const box = $("#price-preset-menu");
+    if (!box) return;
+    box.innerHTML = PRICE_PRESETS.map(
+      (p) => `
+      <button type="button" class="preset-item" data-preset="${escapeHtml(p.id)}">
+        <span class="preset-name">${escapeHtml(p.name)}</span>
+        <span class="preset-note">${escapeHtml(p.note)}</span>
+      </button>`
+    ).join("");
+  }
+
+  // 填入预设：已有的同渠道+同模型价目一律保留，不覆盖用户手填的值
+  function applyPreset(presetId) {
+    const preset = PRICE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    syncEditorState();
+
+    let addedProfile = 0;
+    for (const prof of preset.profiles) {
+      if (priceState.profiles.some((p) => p.id === prof.id)) continue;
+      priceState.profiles.push({
+        id: prof.id,
+        name: prof.name,
+        collapsed: true,
+        rules: prof.rules.map((r) => ({ ...r })),
+      });
+      addedProfile += 1;
+    }
+
+    const have = new Set(
+      priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`)
+    );
+    let added = 0;
+    let skipped = 0;
+    for (const e of preset.entries) {
+      const key = `::${e.model.toLowerCase()}`; // 预设一律走「全部渠道（通用）」
+      if (have.has(key)) {
+        skipped += 1;
+        continue;
+      }
+      have.add(key);
+      priceState.entries.push({
+        provider: "",
+        model: e.model,
+        input: e.input,
+        cache_read: e.cache_read,
+        output: e.output,
+        cache_write: 0,
+        off_peak: e.off_peak || "",
+        collapsed: false,
+      });
+      added += 1;
+    }
+
+    renderProfiles();
+    renderPriceRows();
+    const parts = [`已填入「${preset.name}」${added} 条`];
+    if (skipped) parts.push(`跳过 ${skipped} 条已存在`);
+    if (addedProfile) parts.push(`新增谷时字典 ${addedProfile} 个`);
+    setPriceMsg(`${parts.join("，")}；点「保存价格」后生效`, added ? "ok" : "");
+  }
+
   async function loadPrices() {
     try {
       const d = await fetchJSON("/api/prices");
@@ -2142,9 +2243,27 @@
       }
       renderProfiles();
       renderPriceRows();
+      renderPriceSavedAt(d.updated_at);
     } catch (err) {
       setPriceMsg("价格加载失败：" + err.message, "err");
     }
+  }
+
+  // 让「存哪了、什么时候存的」直接可见，省得怀疑关掉窗口就没了
+  function renderPriceSavedAt(ts) {
+    const el = $("#price-saved-at");
+    if (!el) return;
+    const n = priceState.entries.length;
+    const profs = priceState.profiles.length;
+    if (!ts) {
+      el.textContent = n ? "尚未保存到 prices.json" : "";
+      return;
+    }
+    const d = new Date(ts);
+    const pad = (x) => String(x).padStart(2, "0");
+    el.textContent = `已存 prices.json · ${n} 条价目${profs ? ` / ${profs} 个字典` : ""} · ${pad(d.getMonth() + 1)}-${pad(
+      d.getDate()
+    )} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function addPriceRow(entry) {
@@ -2422,6 +2541,20 @@
     setRefreshInterval(state.refreshSec); // 同步页脚/标题文案
 
     $("#price-save")?.addEventListener("click", savePrices);
+
+    // 预设下拉：点条目立即填入并收起
+    renderPricePresetMenu();
+    $("#price-preset-menu")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-preset]");
+      if (!btn) return;
+      applyPreset(btn.dataset.preset);
+      const box = $("#price-preset");
+      if (box) box.open = false;
+    });
+    document.addEventListener("click", (e) => {
+      const box = $("#price-preset");
+      if (box?.open && !e.target.closest("#price-preset")) box.open = false;
+    });
 
     // 数据说明：默认收起，点标题展开
     const infoToggle = $("#info-toggle");

@@ -119,6 +119,7 @@ _PRICE_STATE: Dict[str, Any] = {
     "table": {},
     "profiles": [],
     "profile_map": {},
+    "updated_at": 0,
 }
 
 # 谷时价字典：每个字典是一组时段规则，价目行通过 off_peak 字段引用字典 id。
@@ -284,6 +285,7 @@ def load_prices(force: bool = False) -> Dict[str, Any]:
         entries: List[Dict[str, Any]] = []
         profiles: List[Dict[str, Any]] = []
         currency = "CNY"
+        updated_at = 0
         if mtime is not None:
             try:
                 raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
@@ -293,6 +295,7 @@ def load_prices(force: bool = False) -> Dict[str, Any]:
                         raw.get("entries"), {p["id"] for p in profiles}
                     )
                     currency = str(raw.get("currency") or "CNY").strip().upper() or "CNY"
+                    updated_at = int(raw.get("updated_at") or 0)
             except Exception:
                 entries = []
                 profiles = []
@@ -309,6 +312,7 @@ def load_prices(force: bool = False) -> Dict[str, Any]:
                 "table": table,
                 "profiles": profiles,
                 "profile_map": {p["id"]: p for p in profiles},
+                "updated_at": updated_at,
             }
         )
         return _PRICE_STATE
@@ -2163,6 +2167,7 @@ def prices_payload() -> Dict[str, Any]:
         "available": available,
         "unpriced": [a for a in available if not a["configured"]][:50],
         "file": str(CONFIG_PATH),
+        "updated_at": st.get("updated_at", 0),
     }
 
 
