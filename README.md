@@ -10,6 +10,8 @@
 
 ![KPI 概览](./assets/kpi-v1.1.png)
 
+![看板预览](./assets/dashboard.png)
+
 ## v1.1.0 更新亮点
 
 这一版从「用了多少 token」扩到「大概花了多少钱、跑得多快」。完整条目见 [Releases](https://github.com/b0bcx/mimo-token-statistics/releases)。
@@ -44,10 +46,6 @@
 | **DeepSeek 官方价（含谷时 5 折）** | 以官方**高峰价作为基础价**，附带一个谷时字典：工作日 9–12 点、14–18 点之外与周末全天打 5 折，正好对应官方的「空闲时段」价 |
 
 预设是非破坏性的：已存在的同渠道 + 同模型记录会跳过，不覆盖你手填的值。
-
-## 看板预览
-
-![看板预览](./assets/dashboard.png)
 
 ## 功能
 
@@ -188,9 +186,6 @@ Windows 可双击 `启动统计服务.bat`；结束时可用 `停止统计服务
 ├── js/app.js
 ├── prices.json                  # 价格表与谷时字典（首次保存时生成，已 gitignore）
 ├── assets/                      # 预览图
-├── RELEASE_NOTES_v1.1.0.md      # 各版本更新说明
-├── RELEASE_NOTES_v1.0.1.md
-├── RELEASE_NOTES_v1.0.0.md
 ├── 启动统计服务.bat              # Windows 一键启动
 ├── 停止统计服务.bat              # Windows 停止占用 8765 的服务
 ├── LICENSE
@@ -241,7 +236,7 @@ Windows 可双击 `启动统计服务.bat`；结束时可用 `停止统计服务
 
 ## 更新记录
 
-各版本的完整条目（新增 / 修正 / 注意事项）见 [Releases](https://github.com/b0bcx/mimo-token-statistics/releases) 与仓库里的 `RELEASE_NOTES_v*.md`。本 README 只保留最新版本的亮点。
+各版本的完整条目（新增 / 修正 / 注意事项）见 [Releases](https://github.com/b0bcx/mimo-token-statistics/releases)。本 README 只保留最新版本的亮点。
 
 ## License
 
