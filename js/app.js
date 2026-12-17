@@ -1745,6 +1745,7 @@
     available: [],
     unpriced: [],
     loaded: false,
+    dirty: false, // 用户是否已在编辑区改过东西：改过就不再拿服务端数据覆盖 DOM
   };
 
   function providerLabel(p) {
@@ -1943,9 +1944,14 @@
         void idx;
       });
     });
-    // 数字框：只保留半角数字和一个小数点。中文输入法全角状态下打出的是 ０-９（U+FF10~FF19），
-    // 用 /\d/ 过滤会把它们全吃掉、看起来像「填不进去」，所以先转半角再过滤。
+    // 数字框：整格可点，点在哪都能进焦点；再只保留半角数字和一个小数点。
     tbody.querySelectorAll(".price-num").forEach((inp) => {
+      // 单元格内边距区域原本是「死区」：点上去焦点落在 body，接着按数字会触发全局时间范围快捷键
+      inp.closest("td")?.addEventListener("mousedown", (e) => {
+        if (e.target === inp) return;
+        e.preventDefault();
+        inp.focus();
+      });
       inp.addEventListener("input", (ev) => {
         // 输入法组合期间改写 value 会打断组合，等 compositionend 再规整
         if (!ev.isComposing) sanitizeNum(inp);
@@ -2071,6 +2077,7 @@
     try {
       const d = await fetchJSON("/api/prices");
       if (!d.ok) throw new Error(d.error || "加载失败");
+      const interrupted = priceState.dirty;
       priceState.entries = (d.entries || []).map((e) => ({ ...e }));
       priceState.profiles = (d.off_peak_profiles || []).map((p) => ({ ...p, rules: (p.rules || []).map((r) => ({ ...r })) }));
       priceState.currency = d.currency || "CNY";
@@ -2084,10 +2091,15 @@
         }
         cur.value = d.currency;
       }
-      renderProfiles();
-      renderPriceRows();
       const hint = $("#price-unpriced-hint");
       if (hint) hint.textContent = priceState.unpriced.length ? `本机还有 ${priceState.unpriced.length} 个模型未配价` : "";
+      // 用户已经开始编辑了：只更新内存里的可用清单，不动正在编辑的行
+      if (interrupted) {
+        setPriceMsg("已重新拉取到最新价目，但你正在编辑的内容已保留；重开设置可加载服务端版本", "");
+        return;
+      }
+      renderProfiles();
+      renderPriceRows();
     } catch (err) {
       setPriceMsg("价格加载失败：" + err.message, "err");
     }
@@ -2145,6 +2157,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || "保存失败");
+      priceState.dirty = false;
       let note = `已保存 ${data.saved} 条价目`;
       if (skipped > 0) note += `（${skipped} 行缺模型已跳过）`;
       if (badProfiles.length) note += `；字典「${badProfiles.join("、")}」有无效时段已被忽略`;
@@ -2321,6 +2334,13 @@
       if (card) card.hidden = true;
       syncSettingsControls();
       setPriceMsg("");
+      // 首次打开要等服务端算完可用模型列表，先给个占位，别让用户对着空表格点
+      if (!priceState.loaded) {
+        const tbody = $("#price-tbody");
+        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="price-loading">价格表加载中…</td></tr>`;
+        const empty = $("#price-empty");
+        if (empty) empty.hidden = true;
+      }
       loadPrices();
     };
     const closeSettings = () => {
@@ -2347,6 +2367,22 @@
     setRefreshInterval(state.refreshSec); // 同步页脚/标题文案
 
     $("#price-save")?.addEventListener("click", savePrices);
+
+    // 编辑区任何改动都记一笔，避免异步加载回来时把正在输入的内容覆盖掉
+    $("#price-card")?.addEventListener(
+      "input",
+      () => {
+        priceState.dirty = true;
+      },
+      true
+    );
+    $("#price-card")?.addEventListener(
+      "change",
+      () => {
+        priceState.dirty = true;
+      },
+      true
+    );
 
     $("#price-currency")?.addEventListener("change", () => {
       setPriceMsg("币种改动需点「保存价格」后生效", "");
@@ -2596,11 +2632,17 @@
           closeSettings();
           return;
         }
+        if ($("#drawer")?.classList.contains("open")) {
+          closeDrawer();
+          return;
+        }
       }
       if (e.target.matches("input, textarea, select")) return;
+      // 面板/抽屉打开时不再响应全局快捷键：焦点没落在输入框时按数字键，原本会悄悄切换时间范围
+      if ($("#settings-modal")?.classList.contains("open")) return;
+      if ($("#drawer")?.classList.contains("open")) return;
       if (e.key === "Escape") {
-        if ($("#drawer")?.classList.contains("open")) closeDrawer();
-        else if (state.openModel || state.openProject) {
+        if (state.openModel || state.openProject) {
           setOpenModel(null);
           setOpenProject(null);
           renderModels(currentRankModels());

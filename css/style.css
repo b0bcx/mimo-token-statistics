@@ -2528,9 +2528,11 @@ select.price-input {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+/* 铺满单元格，避免点到输入框与单元格之间的空隙时焦点落空 */
 .price-num {
   text-align: right;
-  width: 48px;
+  width: 100%;
+  min-width: 44px;
   font-variant-numeric: tabular-nums;
 }
 /* 下拉按内容撑开，字典名长也不会被截断；表格横向滚动时删除列吸附在右侧 */
@@ -2566,6 +2568,12 @@ select.price-input {
   font-size: 12px;
   color: var(--text-3);
   padding: 10px 2px;
+}
+.price-loading {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 16px 8px;
+  text-align: center;
 }
 #price-card .settings-actions { margin-top: 10px; }
 

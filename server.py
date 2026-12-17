@@ -2090,38 +2090,68 @@ def export_csv(range_key: str) -> str:
     return buf.getvalue()
 
 
+def _available_models() -> List[Dict[str, Any]]:
+    """本机出现过的 provider/model 组合（只统计请求数），走聚合缓存。
+
+    价格面板每次打开都要用它填下拉，不能走 load_full_items()——那要扫全库 + join part，
+    冷启动 2 秒以上，用户等不及就会开始在还没渲染完的表格里点。
+    """
+    hit = cache_get("prices:available")
+    if hit is not None:
+        return hit
+    out: List[Dict[str, Any]] = []
+    try:
+        conn = open_db()
+        try:
+            c = conn.cursor()
+            c.execute(
+                """
+                SELECT COALESCE(json_extract(data, '$.providerID'), '') AS prov,
+                       COALESCE(json_extract(data, '$.modelID'),
+                                json_extract(data, '$.model'), 'unknown') AS mid,
+                       COUNT(*) AS n,
+                       SUM(COALESCE(CAST(json_extract(data, '$.tokens.total') AS INTEGER), 0)
+                           + COALESCE(CAST(json_extract(data, '$.tokens.input') AS INTEGER), 0)
+                           + COALESCE(CAST(json_extract(data, '$.tokens.output') AS INTEGER), 0)
+                           + COALESCE(CAST(json_extract(data, '$.tokens.reasoning') AS INTEGER), 0)
+                           + COALESCE(CAST(json_extract(data, '$.tokens.cache.read') AS INTEGER), 0)
+                           + COALESCE(CAST(json_extract(data, '$.tokens.cache.write') AS INTEGER), 0)) AS tok
+                FROM message
+                WHERE json_extract(data, '$.role') = 'assistant'
+                GROUP BY prov, mid
+                """
+            )
+            for r in c.fetchall():
+                # 只有空壳 assistant 消息（没有 token）的模型不进清单，免得「补齐未配置」凭空多出行
+                if int(r["tok"] or 0) <= 0:
+                    continue
+                out.append({"provider": r["prov"] or "", "model": r["mid"] or "unknown", "turns": int(r["n"] or 0)})
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    out.sort(key=lambda x: -x["turns"])
+    cache_set("prices:available", out)
+    return out
+
+
 def prices_payload() -> Dict[str, Any]:
     """价格表 + 本机实际出现的 provider/model 组合（供前端一键补齐价格）。"""
     st = load_prices()
-    agg: Dict[str, Dict[str, Any]] = {}
-    for it in load_full_items():
-        k = price_key(it.get("provider", ""), it["model"])
-        cur = agg.get(k)
-        if cur is None:
-            cur = agg[k] = {
-                "provider": it.get("provider", ""),
-                "model": it["model"],
-                "tokens": 0,
-                "turns": 0,
-            }
-        cur["tokens"] += it["total"]
-        cur["turns"] += 1
-
     available: List[Dict[str, Any]] = []
-    for cur in agg.values():
-        price = price_for(cur["provider"], cur["model"])
-        cur["configured"] = price is not None
-        cur["tokens_fmt"] = format_token_lx(cur["tokens"])
-        cur["off_peak"] = (price or {}).get("off_peak", "")
+    for cur in _available_models():
+        item = dict(cur)
+        price = price_for(item["provider"], item["model"])
+        item["configured"] = price is not None
+        item["off_peak"] = (price or {}).get("off_peak", "")
         if price is not None:
-            cur["unit_price"] = {
+            item["unit_price"] = {
                 "input": price["input"],
                 "output": price["output"],
                 "cache_read": price["cache_read"],
                 "cache_write": price["cache_write"],
             }
-        available.append(cur)
-    available.sort(key=lambda x: -x["tokens"])
+        available.append(item)
 
     return {
         "ok": True,
