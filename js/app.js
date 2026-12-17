@@ -131,6 +131,10 @@
   // ── utils ─────────────────────────────────────────────────
   const APP_VERSION = "1.1.0"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
+  const settingsOpen = () =>
+    !!document.querySelector("#settings-modal")?.classList.contains("open");
+  const drawerOpen = () => !!document.querySelector("#drawer")?.classList.contains("open");
+
   function formatTok(n) {
     n = Number(n) || 0;
     if (!n) return "0";
@@ -1974,6 +1978,11 @@
         if (e.target === inp) return;
         e.preventDefault();
         inp.focus();
+        // 点在格子上多半是想接在后面改，把光标放到末尾
+        const v = inp.value;
+        try {
+          inp.setSelectionRange(v.length, v.length);
+        } catch (_) {}
       });
       inp.addEventListener("input", (ev) => {
         // 输入法组合期间改写 value 会打断组合，等 compositionend 再规整
@@ -2250,6 +2259,8 @@
     const ms = Math.max(5, Number(state.refreshSec) || 15) * 1000;
     state.timer = setInterval(() => {
       if (document.hidden) return;
+      // 面板/抽屉开着时不后台刷新，避免在填价格时被重渲染打断
+      if (settingsOpen() || drawerOpen()) return;
       loadOverview();
     }, ms);
   }
@@ -2328,7 +2339,14 @@
     });
     heatEl?.addEventListener("selectstart", (e) => e.preventDefault());
     hourEl?.addEventListener("selectstart", (e) => e.preventDefault());
-    document.addEventListener("mouseup", () => {
+    // 清拖选只在图表区域做。之前是无差别监听整页 mouseup，会干扰设置面板里输入框的
+    // 光标与选区（表现为点进价格框后敲字没反应 / 得按住鼠标才生效）
+    document.addEventListener("mouseup", (e) => {
+      if (settingsOpen() || drawerOpen()) return;
+      const t = e.target;
+      if (!t || typeof t.closest !== "function") return;
+      if (t.closest("input, textarea, select, [contenteditable]")) return;
+      if (!t.closest("#heatmap-grid, #hourly-chart")) return;
       try {
         window.getSelection()?.removeAllRanges();
       } catch (_) {}
