@@ -235,6 +235,32 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 .set-card-head {
   margin-bottom: 12px;
 }
+/* 可折叠卡片（数据说明）：整块标题行可点 */
+.set-card-head.set-collapsible {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
+}
+.set-card-head.set-collapsible:hover .set-card-title { color: var(--accent); }
+.set-card-head.set-collapsible:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.set-collapsible-text { min-width: 0; }
+.set-chevron {
+  flex: none;
+  color: var(--text-3);
+  font-size: 16px;
+  line-height: 1;
+  transition: transform .15s;
+}
+.set-card-head.set-collapsible[aria-expanded="true"] .set-chevron { transform: rotate(90deg); }
+.set-card-head.set-collapsible[aria-expanded="true"] { margin-bottom: 10px; }
 .set-card-title {
   margin: 0;
   font-size: 13.5px;
@@ -2437,6 +2463,46 @@ select.price-input {
   margin-bottom: 6px;
 }
 .pp-head .pp-name { flex: 1; min-width: 0; font-weight: 600; }
+/* 折叠：收起时只留标题行 + 一行摘要 */
+.pp-toggle {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform .15s, color .15s;
+}
+.pp-toggle:hover { color: var(--text); background: var(--surface-2); }
+/* 收起朝右 ▸、展开朝下 ▾ */
+.price-profile:not(.collapsed) .pp-toggle { transform: rotate(90deg); }
+.pp-summary {
+  display: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.price-profile.collapsed .pp-summary { display: block; }
+.price-profile.collapsed .pp-head { margin-bottom: 2px; }
+.price-profile.collapsed .pp-body { display: none; }
+.pp-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.pp-hint code {
+  background: var(--surface-2);
+  padding: 0 3px;
+  border-radius: 4px;
+}
 .pp-del,
 .pp-del-rule,
 .pp-add-rule {

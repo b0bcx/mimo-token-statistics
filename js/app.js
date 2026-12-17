@@ -1866,15 +1866,29 @@
       </div>`;
   }
 
+  function ruleRowSummary(r) {
+    const day = { all: "每天", weekday: "工作日", weekend: "周末" }[r.days] || "每天";
+    return `${day} ${r.start || "--"}–${r.end || "--"} ×${r.multiplier ?? "—"}`;
+  }
+
   function profileHtml(p, pi) {
+    const collapsed = !!p.collapsed;
+    const summary = (p.rules || []).length
+      ? (p.rules || []).map(ruleRowSummary).join("，")
+      : "无时段";
     return `
-      <div class="price-profile" data-pi="${pi}" data-pid="${escapeHtml(p.id)}">
+      <div class="price-profile${collapsed ? " collapsed" : ""}" data-pi="${pi}" data-pid="${escapeHtml(p.id)}">
         <div class="pp-head">
+          <button type="button" class="pp-toggle" aria-expanded="${collapsed ? "false" : "true"}" aria-label="展开/收起该字典" title="展开 / 收起">›</button>
           <input class="price-input pp-name" value="${escapeHtml(p.name || "")}" placeholder="字典名，如 夜间谷时" aria-label="字典名" />
           <button type="button" class="pp-del" title="删除该字典">删除字典</button>
         </div>
-        <div class="pp-rules">${(p.rules || []).map(ruleRowHtml).join("")}</div>
-        <button type="button" class="pp-add-rule">+ 时段</button>
+        <div class="pp-summary" title="${escapeHtml(summary)}">${escapeHtml(summary)}</div>
+        <div class="pp-body">
+          <div class="pp-rules">${(p.rules || []).map(ruleRowHtml).join("")}</div>
+          <button type="button" class="pp-add-rule">+ 时段</button>
+          <p class="pp-hint">时段可写 <code>0030</code> 或 <code>00:30</code>；折扣 <code>0.5</code> 或 <code>5</code> 都表示五折；<code>00:00–24:00</code> 为全天</p>
+        </div>
       </div>`;
   }
 
@@ -2061,6 +2075,8 @@
     return [...box.querySelectorAll(".price-profile")].map((el) => ({
       id: el.dataset.pid || "",
       name: (el.querySelector(".pp-name")?.value || "").trim(),
+      // 折叠状态只在前端用，随 DOM 走，避免重渲染后被重置
+      collapsed: el.classList.contains("collapsed"),
       rules: [...el.querySelectorAll(".pp-rule")].map((r) => ({
         days: r.querySelector(".pp-days")?.value || "all",
         start: normTime(r.querySelector(".pp-start")?.value),
@@ -2092,7 +2108,11 @@
       }
       const interrupted = priceState.dirty;
       priceState.entries = (d.entries || []).map((e) => ({ ...e }));
-      priceState.profiles = (d.off_peak_profiles || []).map((p) => ({ ...p, rules: (p.rules || []).map((r) => ({ ...r })) }));
+      priceState.profiles = (d.off_peak_profiles || []).map((p) => ({
+        ...p,
+        rules: (p.rules || []).map((r) => ({ ...r })),
+        collapsed: true, // 服务端版本一律先收起，面板更清爽
+      }));
       priceState.currency = d.currency || "CNY";
       priceState.available = d.available || [];
       priceState.unpriced = d.unpriced || [];
@@ -2140,6 +2160,7 @@
     priceState.profiles.push({
       id: `p${Date.now().toString(36)}${n}`,
       name: `谷时字典 ${n}`,
+      collapsed: false, // 新建的直接展开，好马上填时段
       rules: [{ days: "all", start: "00:30", end: "08:30", multiplier: 0.5 }],
     });
     renderProfiles();
@@ -2384,6 +2405,23 @@
 
     $("#price-save")?.addEventListener("click", savePrices);
 
+    // 数据说明：默认收起，点标题展开
+    const infoToggle = $("#info-toggle");
+    const infoBody = $("#info-body");
+    const toggleInfo = () => {
+      if (!infoToggle || !infoBody) return;
+      const open = infoToggle.getAttribute("aria-expanded") === "true";
+      infoToggle.setAttribute("aria-expanded", String(!open));
+      infoBody.hidden = open;
+    };
+    infoToggle?.addEventListener("click", toggleInfo);
+    infoToggle?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleInfo();
+      }
+    });
+
     // 编辑区任何改动都记一笔，避免异步加载回来时把正在输入的内容覆盖掉
     $("#price-card")?.addEventListener(
       "input",
@@ -2421,6 +2459,22 @@
       const card = e.target.closest(".price-profile");
       if (!card) return;
       const pi = Number(card.dataset.pi);
+      if (e.target.closest(".pp-toggle")) {
+        // 折叠只动 class，不重渲染，避免打断正在输入的字段
+        syncEditorState();
+        const prof = priceState.profiles[pi];
+        if (!prof) return;
+        prof.collapsed = !prof.collapsed;
+        card.classList.toggle("collapsed", prof.collapsed);
+        card.querySelector(".pp-toggle")?.setAttribute("aria-expanded", String(!prof.collapsed));
+        const sum = card.querySelector(".pp-summary");
+        if (sum) {
+          const text = (prof.rules || []).length ? prof.rules.map(ruleRowSummary).join("，") : "无时段";
+          sum.textContent = text;
+          sum.title = text;
+        }
+        return;
+      }
       if (e.target.closest(".pp-del")) {
         syncEditorState();
         priceState.profiles.splice(pi, 1);
