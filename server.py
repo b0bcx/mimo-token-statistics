@@ -101,6 +101,165 @@ def cache_clear() -> None:
         _CACHE.clear()
 
 
+# ── pricing ──────────────────────────────────────────────────────────────────
+# 价格表存在 server.py 同目录的 prices.json，按 mtime 热更新。
+# 单价单位：每 1,000,000 tokens 的价格，币种由 currency 决定。
+
+CONFIG_PATH = FRONTEND_ROOT / "prices.json"
+PRICE_UNIT = 1_000_000
+CURRENCY_SYMBOLS = {"CNY": "¥", "RMB": "¥", "USD": "$", "EUR": "€", "JPY": "JP¥", "HKD": "HK$"}
+
+_PRICE_LOCK = threading.Lock()
+_PRICE_STATE: Dict[str, Any] = {
+    "mtime": None,
+    "currency": "CNY",
+    "symbol": "¥",
+    "entries": [],
+    "table": {},
+}
+
+
+def _norm_price_key(s: Any) -> str:
+    return str(s or "").strip().lower()
+
+
+def price_key(provider: str, model: str) -> str:
+    return f"{_norm_price_key(provider)}::{_norm_price_key(model)}"
+
+
+def _clean_price(v: Any) -> float:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    if f != f or f < 0:  # NaN / 负数一律按 0
+        return 0.0
+    return round(f, 6)
+
+
+def _normalize_entries(entries: Any) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    if not isinstance(entries, list):
+        return out
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        model = str(e.get("model") or "").strip()
+        if not model:
+            continue
+        out.append(
+            {
+                "provider": str(e.get("provider") or "").strip(),
+                "model": model,
+                "input": _clean_price(e.get("input")),
+                "output": _clean_price(e.get("output")),
+                "cache_read": _clean_price(e.get("cache_read")),
+                "cache_write": _clean_price(e.get("cache_write")),
+            }
+        )
+    return out
+
+
+def load_prices(force: bool = False) -> Dict[str, Any]:
+    """读取 prices.json；mtime 未变则复用内存结果。"""
+    with _PRICE_LOCK:
+        try:
+            mtime = CONFIG_PATH.stat().st_mtime if CONFIG_PATH.exists() else None
+        except OSError:
+            mtime = None
+        if not force and mtime == _PRICE_STATE["mtime"]:
+            return _PRICE_STATE
+
+        entries: List[Dict[str, Any]] = []
+        currency = "CNY"
+        if mtime is not None:
+            try:
+                raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    entries = _normalize_entries(raw.get("entries"))
+                    currency = str(raw.get("currency") or "CNY").strip().upper() or "CNY"
+            except Exception:
+                entries = []
+
+        table: Dict[str, Dict[str, Any]] = {}
+        for e in entries:
+            table[price_key(e["provider"], e["model"])] = e
+        _PRICE_STATE.update(
+            {
+                "mtime": mtime,
+                "currency": currency,
+                "symbol": CURRENCY_SYMBOLS.get(currency, currency + " "),
+                "entries": entries,
+                "table": table,
+            }
+        )
+        return _PRICE_STATE
+
+
+def save_prices(payload: Dict[str, Any]) -> Dict[str, Any]:
+    currency = str(payload.get("currency") or "CNY").strip().upper() or "CNY"
+    entries = _normalize_entries(payload.get("entries"))
+    doc = {
+        "currency": currency,
+        "unit": PRICE_UNIT,
+        "entries": entries,
+        "updated_at": int(time.time() * 1000),
+    }
+    tmp = CONFIG_PATH.with_name(CONFIG_PATH.name + ".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, CONFIG_PATH)
+    load_prices(force=True)
+    # 价格变了，所有已算好的聚合（含内存 items）都要重算
+    cache_clear()
+    reset_full_items()
+    return {"currency": currency, "entries": entries}
+
+
+def price_for(provider: str, model: str) -> Optional[Dict[str, Any]]:
+    """精确匹配 provider+model；未命中时回落到「所有渠道」的通配行。"""
+    table = _PRICE_STATE["table"]
+    if not table:
+        return None
+    hit = table.get(price_key(provider, model))
+    if hit:
+        return hit
+    if provider:
+        return table.get(price_key("", model))
+    return None
+
+
+def calc_cost(provider: str, model: str, inp: int, outp: int, cr: int, cw: int) -> Tuple[float, bool]:
+    """按价格表估算单次请求费用。outp 需已包含 reasoning。"""
+    pr = price_for(provider, model)
+    if not pr:
+        return 0.0, False
+    amount = (
+        inp * pr["input"] + outp * pr["output"] + cr * pr["cache_read"] + cw * pr["cache_write"]
+    ) / PRICE_UNIT
+    return amount, True
+
+
+def format_money(v: Any) -> str:
+    sym = _PRICE_STATE["symbol"]
+    try:
+        n = float(v or 0)
+    except (TypeError, ValueError):
+        n = 0.0
+    if n <= 0:
+        return f"{sym}0"
+    if n < 0.01:
+        return f"{sym}{n:.4f}"
+    if n < 1:
+        return f"{sym}{n:.3f}"
+    if n < 1000:
+        return f"{sym}{n:.2f}"
+    return f"{sym}{n:,.2f}"
+
+
+def money_meta() -> Dict[str, Any]:
+    return {"currency": _PRICE_STATE["currency"], "symbol": _PRICE_STATE["symbol"]}
+
+
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 def format_token_lx(val: float) -> str:
@@ -157,6 +316,15 @@ def parse_tokens(raw: Optional[str]) -> Optional[Dict[str, int]]:
     if total <= 0 and inp == 0 and outp == 0 and cr == 0 and cw == 0 and reasoning == 0:
         return None
 
+    model = d.get("modelID") or d.get("model") or "unknown"
+    provider = d.get("providerID") or d.get("provider") or ""
+    tinfo = d.get("time") or {}
+    if not isinstance(tinfo, dict):
+        tinfo = {}
+
+    # reasoning 与 output 合并计价（主流厂商口径）
+    cost, priced = calc_cost(provider, model, inp, outp + reasoning, cr, cw)
+
     return {
         "input": inp,
         "output": outp,
@@ -164,8 +332,12 @@ def parse_tokens(raw: Optional[str]) -> Optional[Dict[str, int]]:
         "cache_read": cr,
         "cache_write": cw,
         "total": total,
-        "model": d.get("modelID") or d.get("model") or "unknown",
-        "msg_time": int((d.get("time") or {}).get("created") or 0),
+        "model": model,
+        "provider": provider,
+        "cost": cost,
+        "priced": priced,
+        "msg_time": int(tinfo.get("created") or 0),
+        "completed": int(tinfo.get("completed") or 0),
     }
 
 
@@ -212,13 +384,14 @@ def day_label(ms_or_key) -> str:
     return datetime.fromtimestamp(ms_or_key / 1000).strftime("%m-%d")
 
 
-def new_mstat() -> Dict[str, int]:
+def new_mstat() -> Dict[str, Any]:
     return {
         "tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
+        "cost": 0.0,
     }
 
 
-def bump_mstat(st: Dict[str, int], it: Dict[str, Any], t: int) -> None:
+def bump_mstat(st: Dict[str, Any], it: Dict[str, Any], t: int) -> None:
     st["tokens"] += t
     st["turns"] += 1
     st["input"] += it["input"]
@@ -226,12 +399,102 @@ def bump_mstat(st: Dict[str, int], it: Dict[str, Any], t: int) -> None:
     st["reasoning"] += it["reasoning"]
     st["cache_read"] += it["cache_read"]
     st["cache_write"] += it["cache_write"]
+    if "cost" not in st:
+        st["cost"] = 0.0
+    st["cost"] += it.get("cost") or 0.0
+    if it.get("priced"):
+        st["priced"] = st.get("priced", 0) + 1
 
 
-def pack_mstat(mid: str, st: Dict[str, int], denom_tokens: int = 0) -> Dict[str, Any]:
+# ── speed ────────────────────────────────────────────────────────────────────
+# 首 token 延迟 = 首个 part 落库时间 − 消息创建时间；
+# 解码速度 = (output + reasoning) / (完成时间 − 首个 part 时间)，即剔除首字等待后的生成速度。
+# 只统计有 part 记录、且耗时在合理区间内的请求，避免挂起/中断把指标拉坏。
+
+SPEED_MAX_ELAPSED_MS = 300_000  # 超过 5 分钟视为挂起或中断，不采样
+SPEED_MIN_DECODE_MS = 200  # 解码窗口过短的请求噪声太大
+SPEED_MAX_TTFT_MS = 60_000
+
+
+def first_part_times(conn: sqlite3.Connection, session_id: Optional[str] = None) -> Dict[str, int]:
+    """每条消息首个 part 的落库时间（毫秒）。缺表/缺字段时静默降级为空。"""
+    try:
+        c = conn.cursor()
+        if session_id:
+            c.execute(
+                "SELECT message_id, MIN(time_created) FROM part WHERE session_id = ? GROUP BY message_id",
+                (session_id,),
+            )
+        else:
+            c.execute("SELECT message_id, MIN(time_created) FROM part GROUP BY message_id")
+        return {r[0]: int(r[1]) for r in c.fetchall() if r[0] and r[1]}
+    except sqlite3.Error:
+        return {}
+
+
+def fill_speed(it: Dict[str, Any], first_part: Optional[int]) -> None:
+    """在 item 上补充 elapsed_ms / ttft_ms / decode_ms / tps（不可测时置 None）。"""
+    it["elapsed_ms"] = None
+    it["ttft_ms"] = None
+    it["decode_ms"] = None
+    it["tps"] = None
+
+    outp = it["output"] + it["reasoning"]
+    started = it.get("msg_time") or 0
+    completed = it.get("completed") or 0
+    if outp <= 0 or started <= 0 or completed <= started:
+        return
+    elapsed = completed - started
+    if elapsed > SPEED_MAX_ELAPSED_MS:
+        return
+    it["elapsed_ms"] = elapsed
+    if not first_part or not (started <= first_part <= completed):
+        return
+    ttft = first_part - started
+    if ttft > SPEED_MAX_TTFT_MS or ttft >= elapsed:
+        return
+    it["ttft_ms"] = ttft
+    decode = elapsed - ttft
+    it["decode_ms"] = decode
+    if decode >= SPEED_MIN_DECODE_MS:
+        it["tps"] = outp / (decode / 1000.0)
+
+
+def bump_speed(st: Dict[str, Any], it: Dict[str, Any]) -> None:
+    if it.get("tps") is not None:
+        st["spd_out"] = st.get("spd_out", 0) + it["output"] + it["reasoning"]
+        st["spd_ms"] = st.get("spd_ms", 0) + it["decode_ms"]
+        st["spd_n"] = st.get("spd_n", 0) + 1
+    if it.get("ttft_ms") is not None:
+        st.setdefault("ttft_vals", []).append(it["ttft_ms"])
+
+
+def _median(vals: List[float]) -> Optional[float]:
+    if not vals:
+        return None
+    s = sorted(vals)
+    n = len(s)
+    mid = n // 2
+    return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2
+
+
+def pack_speed(st: Dict[str, Any]) -> Dict[str, Any]:
+    ms = st.get("spd_ms", 0) or 0
+    vals = st.get("ttft_vals") or []
+    med = _median(vals)
+    return {
+        "tps": round(st.get("spd_out", 0) / (ms / 1000.0), 1) if ms > 0 else None,
+        "speed_n": st.get("spd_n", 0) or 0,
+        "ttft_ms": round(med) if med is not None else None,
+        "ttft_n": len(vals),
+    }
+
+
+def pack_mstat(mid: str, st: Dict[str, Any], denom_tokens: int = 0) -> Dict[str, Any]:
     cache = st.get("cache_read", 0) + st.get("cache_write", 0)
     outp = st.get("output", 0) + st.get("reasoning", 0)
     turns = st.get("turns", 0) or 0
+    cost = st.get("cost", 0.0) or 0.0
     return {
         "model": mid,
         "tokens": st.get("tokens", 0),
@@ -247,6 +510,10 @@ def pack_mstat(mid: str, st: Dict[str, int], denom_tokens: int = 0) -> Dict[str,
         "cache_hit": cache_hit_rate(st.get("cache_read", 0), st.get("cache_write", 0), st.get("input", 0)),
         "avg": round(st.get("tokens", 0) / turns) if turns else 0,
         "avg_fmt": format_token_lx(st.get("tokens", 0) / turns) if turns else "0",
+        "cost": round(cost, 6),
+        "cost_fmt": format_money(cost),
+        "priced_n": st.get("priced", 0) or 0,
+        **pack_speed(st),
     }
 
 
@@ -256,6 +523,13 @@ _FULL_ITEMS: Optional[List[Dict[str, Any]]] = None
 _FULL_META: Optional[Dict[str, Any]] = None
 _FULL_ITEMS_AT = 0.0
 _FULL_ITEMS_TTL = 180.0  # 一次全量扫描后，各时间范围共用内存结果
+
+
+def reset_full_items() -> None:
+    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT
+    _FULL_ITEMS = None
+    _FULL_META = None
+    _FULL_ITEMS_AT = 0.0
 
 
 def _load_session_meta() -> Dict[str, Any]:
@@ -321,7 +595,7 @@ def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
         try:
             c.execute(
                 """
-                SELECT session_id, data, time_created
+                SELECT id, session_id, data, time_created
                 FROM message
                 WHERE json_extract(data, '$.role') = 'assistant'
                 """
@@ -330,12 +604,14 @@ def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
             if not rows:
                 raise sqlite3.OperationalError("empty json_extract")
         except Exception:
-            c.execute("SELECT session_id, data, time_created FROM message")
+            c.execute("SELECT id, session_id, data, time_created FROM message")
             rows = c.fetchall()
+        first_parts = first_part_times(conn)
         meta = _load_session_meta()
     finally:
         conn.close()
 
+    load_prices()
     sessions = meta["sessions"]
     items: List[Dict[str, Any]] = []
     for r in rows:
@@ -350,16 +626,16 @@ def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
             pname = os.path.basename(directory.rstrip("/\\")) or directory
         else:
             pname = "(未分配目录)"
-        items.append(
-            {
-                "session_id": sid,
-                "title": smeta.get("title") or sid[:16],
-                "directory": directory,
-                "project_name": pname,
-                "time": tc,
-                **parsed,
-            }
-        )
+        item = {
+            "session_id": sid,
+            "title": smeta.get("title") or sid[:16],
+            "directory": directory,
+            "project_name": pname,
+            "time": tc,
+            **parsed,
+        }
+        fill_speed(item, first_parts.get(r["id"]))
+        items.append(item)
     items.sort(key=lambda x: x["time"])
     _FULL_ITEMS = items
     _FULL_META = meta
@@ -393,6 +669,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
     hit = cache_get(cache_key)
     if hit is not None:
         return hit
+
+    load_prices()
 
     # 热力图至少铺 26 周，观感接近 GitHub contribution graph
     HEATMAP_MIN_DAYS = 182
@@ -443,6 +721,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             "cache": 0,
             "cache_read": 0,
             "cache_write": 0,
+            "cost": 0.0,
             "is_today": d == today_str,
             "models": defaultdict(int),
         }
@@ -460,11 +739,12 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             "output": 0,
             "reasoning": 0,
             "cache": 0,
+            "cost": 0.0,
             "is_today": d == today_str,
             "models": defaultdict(int),
         }
 
-    model_agg: Dict[str, Dict[str, int]] = defaultdict(
+    model_agg: Dict[str, Dict[str, Any]] = defaultdict(
         lambda: {
             "tokens": 0,
             "turns": 0,
@@ -473,12 +753,14 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             "reasoning": 0,
             "cache_read": 0,
             "cache_write": 0,
+            "cost": 0.0,
         }
     )
     sess_agg: Dict[str, Dict[str, Any]] = {}
     proj_agg: Dict[str, Dict[str, Any]] = {}
     hour_tokens = [0] * 24
     hour_turns = [0] * 24
+    hour_cost = [0.0] * 24
     hour_models: List[Dict[str, Dict[str, int]]] = [defaultdict(new_mstat) for _ in range(24)]
     # weekday(0=Mon) × hour
     wd_hour: List[List[int]] = [[0] * 24 for _ in range(7)]
@@ -490,6 +772,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
     total_today = 0
     total_turns = 0
     sum_in = sum_out = sum_reason = sum_cr = sum_cw = 0
+    sum_cost = 0.0
+    gstat: Dict[str, Any] = {}
 
     # heatmap: always fill from wider window
     for it in items_all:
@@ -504,6 +788,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             slot["cache"] += it["cache_read"] + it["cache_write"]
             slot["cache_read"] += it["cache_read"]
             slot["cache_write"] += it["cache_write"]
+            slot["cost"] += it.get("cost") or 0.0
             slot["models"][it["model"]] += t
             bump_mstat(heat_model_stats[dk][it["model"]], it, t)
 
@@ -516,6 +801,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
         sum_reason += it["reasoning"]
         sum_cr += it["cache_read"]
         sum_cw += it["cache_write"]
+        sum_cost += it.get("cost") or 0.0
+        bump_speed(gstat, it)
 
         mid = it["model"]
         dk = day_key(it["time"])
@@ -526,6 +813,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             slot["input"] += it["input"]
             slot["output"] += it["output"] + it["reasoning"]
             slot["cache"] += it["cache_read"] + it["cache_write"]
+            slot["cost"] += it.get("cost") or 0.0
             slot["models"][mid] += t
         if dk == today_str:
             total_today += t
@@ -533,6 +821,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
         hour = datetime.fromtimestamp(it["time"] / 1000).hour
         hour_tokens[hour] += t
         hour_turns[hour] += 1
+        hour_cost[hour] += it.get("cost") or 0.0
         bump_mstat(hour_models[hour][mid], it, t)
         wd = datetime.fromtimestamp(it["time"] / 1000).weekday()
         wd_hour[wd][hour] += t
@@ -547,6 +836,10 @@ def aggregate(range_key: str) -> Dict[str, Any]:
         m["reasoning"] += it["reasoning"]
         m["cache_read"] += it["cache_read"]
         m["cache_write"] += it["cache_write"]
+        m["cost"] += it.get("cost") or 0.0
+        if it.get("priced"):
+            m["priced"] = m.get("priced", 0) + 1
+        bump_speed(m, it)
         if it["time"] > m.get("last", 0):
             m["last"] = it["time"]
 
@@ -566,6 +859,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                     "reasoning": 0,
                     "cache_read": 0,
                     "cache_write": 0,
+                    "cost": 0.0,
                     "last": 0,
                     "models": defaultdict(int),
                 },
@@ -577,6 +871,10 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             s["reasoning"] += it["reasoning"]
             s["cache_read"] += it["cache_read"]
             s["cache_write"] += it["cache_write"]
+            s["cost"] += it.get("cost") or 0.0
+            if it.get("priced"):
+                s["priced"] = s.get("priced", 0) + 1
+            bump_speed(s, it)
             s["last"] = max(s["last"], it["time"])
             s["models"][it["model"]] += t
             if it["title"] and (not s["title"] or len(it["title"]) > len(s["title"])):
@@ -594,9 +892,11 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "output": 0,
                 "cache_read": 0,
                 "cache_write": 0,
+                "cost": 0.0,
                 "sessions": set(),
                 "model_stats": defaultdict(lambda: {
                     "tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
+                    "cost": 0.0,
                 }),
             },
         )
@@ -606,6 +906,10 @@ def aggregate(range_key: str) -> Dict[str, Any]:
         p["output"] += it["output"] + it["reasoning"]
         p["cache_read"] += it["cache_read"]
         p["cache_write"] += it["cache_write"]
+        p["cost"] += it.get("cost") or 0.0
+        if it.get("priced"):
+            p["priced"] = p.get("priced", 0) + 1
+        bump_speed(p, it)
         if it["time"] > p.get("last", 0):
             p["last"] = it["time"]
         if sid:
@@ -629,6 +933,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "input": d["input"],
                 "output": d["output"],
                 "cache": d["cache"],
+                "cost": round(d["cost"], 6),
+                "cost_fmt": format_money(d["cost"]),
                 "is_today": d["is_today"],
                 "pct": round(d["tokens"] / max_day * 100),
                 "fmt": format_token_lx(d["tokens"]),
@@ -668,6 +974,10 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "reasoning": m["reasoning"],
                 "cache": m["cache_read"] + m["cache_write"],
                 "cache_hit": cache_hit_rate(m["cache_read"], m["cache_write"], m["input"]),
+                "cost": round(m["cost"], 6),
+                "cost_fmt": format_money(m["cost"]),
+                "priced_n": m.get("priced", 0),
+                **pack_speed(m),
                 "sessions": len(top_sess),
                 "last": m.get("last", 0),
                 "last_label": datetime.fromtimestamp(m.get("last", 0) / 1000).strftime("%m-%d %H:%M") if m.get("last") else "",
@@ -699,6 +1009,10 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "avg": round(s["tokens"] / s["turns"]) if s["turns"] else 0,
                 "avg_fmt": format_token_lx(s["tokens"] / s["turns"]) if s["turns"] else "0",
                 "cache_hit": cache_hit_rate(s["cache_read"], s["cache_write"], s["input"]),
+                "cost": round(s.get("cost", 0.0), 6),
+                "cost_fmt": format_money(s.get("cost", 0.0)),
+                "priced_n": s.get("priced", 0),
+                **pack_speed(s),
                 "models": models[:4],
             }
         )
@@ -744,6 +1058,10 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "avg": round(p["tokens"] / p["turns"]) if p["turns"] else 0,
                 "avg_fmt": format_token_lx(p["tokens"] / p["turns"]) if p["turns"] else "0",
                 "cache_hit": cache_hit_rate(p["cache_read"], p["cache_write"], p["input"]),
+                "cost": round(p.get("cost", 0.0), 6),
+                "cost_fmt": format_money(p.get("cost", 0.0)),
+                "priced_n": p.get("priced", 0),
+                **pack_speed(p),
                 "last": p.get("last", 0),
                 "last_label": datetime.fromtimestamp(p.get("last", 0) / 1000).strftime("%m-%d %H:%M") if p.get("last") else "",
                 "models": models,
@@ -761,7 +1079,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
     for h in range(24):
         hm = hour_models[h]
         stacks = []
-        other = {"tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0}
+        other = {"tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0}
         for mid in top_models:
             st = hm.get(mid)
             if st:
@@ -775,7 +1093,9 @@ def aggregate(range_key: str) -> Dict[str, Any]:
         else:
             stacks.append({"model": "其他", "tokens": 0, "fmt": "0", "share": 0, "turns": 0,
                            "input": 0, "output": 0, "reasoning": 0, "cache": 0, "cache_read": 0,
-                           "cache_write": 0, "cache_hit": 0, "avg": 0, "avg_fmt": "0"})
+                           "cache_write": 0, "cache_hit": 0, "avg": 0, "avg_fmt": "0",
+                           "cost": 0, "cost_fmt": format_money(0), "tps": None,
+                           "speed_n": 0, "ttft_ms": None, "ttft_n": 0})
         # hour-level cache/io aggregate
         h_in = h_out = h_cr = h_cw = 0
         for mid, st in hm.items():
@@ -796,6 +1116,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "cache_read": h_cr,
                 "cache_write": h_cw,
                 "cache_hit": cache_hit_rate(h_cr, h_cw, h_in),
+                "cost": round(hour_cost[h], 6),
+                "cost_fmt": format_money(hour_cost[h]),
                 "avg": round(hour_tokens[h] / hour_turns[h]) if hour_turns[h] else 0,
                 "avg_fmt": format_token_lx(hour_tokens[h] / hour_turns[h]) if hour_turns[h] else "0",
                 "stacks": stacks,
@@ -825,6 +1147,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "cache_read": d.get("cache_read", 0),
                 "cache_write": d.get("cache_write", 0),
                 "cache_hit": cache_hit_rate(d.get("cache_read", 0), d.get("cache_write", 0), d.get("input", 0)),
+                "cost": round(d.get("cost", 0.0), 6),
+                "cost_fmt": format_money(d.get("cost", 0.0)),
                 "avg": round(d["tokens"] / d["turns"]) if d["turns"] else 0,
                 "avg_fmt": format_token_lx(d["tokens"] / d["turns"]) if d["turns"] else "0",
                 "is_today": d["is_today"],
@@ -872,6 +1196,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             "cache_write": sum_cw,
             "cache": sum_cr + sum_cw,
             "cache_hit": cache_hit_rate(sum_cr, sum_cw, sum_in),
+            "cost": round(sum_cost, 6),
+            "cost_fmt": format_money(sum_cost),
             "avg_daily": avg_daily,
             "avg_daily_fmt": format_token_lx(avg_daily),
             "avg_per_turn": round(total / total_turns) if total_turns else 0,
@@ -879,13 +1205,17 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             "sessions": len(sess_agg),
             "projects": len(proj_agg),
             "models": len(model_agg),
+            **pack_speed(gstat),
         },
+        "money": {**money_meta(), "unit": PRICE_UNIT, "configured": len(_PRICE_STATE["entries"])},
         "insights": {
             "peak_day": {
                 "date": peak_day["date"],
                 "label": peak_day["label"],
                 "tokens": peak_day["tokens"],
                 "fmt": peak_day["fmt"],
+                "cost": peak_day.get("cost", 0),
+                "cost_fmt": peak_day.get("cost_fmt", format_money(0)),
             }
             if peak_day and peak_day["tokens"] > 0
             else None,
@@ -954,15 +1284,17 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         )
         meta = c.fetchone()
         c.execute(
-            "SELECT data, time_created FROM message WHERE session_id = ? ORDER BY time_created ASC",
+            "SELECT id, data, time_created FROM message WHERE session_id = ? ORDER BY time_created ASC",
             (session_id,),
         )
         rows = c.fetchall()
+        first_parts = first_part_times(conn, session_id)
     finally:
         conn.close()
 
+    load_prices()
     turns = []
-    totals = {
+    totals: Dict[str, Any] = {
         "tokens": 0,
         "input": 0,
         "output": 0,
@@ -970,16 +1302,22 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         "cache_read": 0,
         "cache_write": 0,
         "turns": 0,
+        "cost": 0.0,
     }
-    models: Dict[str, Dict[str, int]] = defaultdict(lambda: {
-        "tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
-    })
+    models: Dict[str, Dict[str, Any]] = defaultdict(
+        lambda: {
+            "tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
+            "cost": 0.0,
+        }
+    )
+    gstat: Dict[str, Any] = {}
 
-    for raw, tcreated in rows:
+    for mid, raw, tcreated in rows:
         parsed = parse_tokens(raw["data"] if isinstance(raw, sqlite3.Row) else raw)
         if not parsed:
             continue
         tc = parsed["msg_time"] or int(tcreated or 0)
+        fill_speed(parsed, first_parts.get(mid))
         totals["tokens"] += parsed["total"]
         totals["input"] += parsed["input"]
         totals["output"] += parsed["output"]
@@ -987,6 +1325,8 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         totals["cache_read"] += parsed["cache_read"]
         totals["cache_write"] += parsed["cache_write"]
         totals["turns"] += 1
+        totals["cost"] += parsed.get("cost") or 0.0
+        bump_speed(gstat, parsed)
         st = models[parsed["model"]]
         st["tokens"] += parsed["total"]
         st["turns"] += 1
@@ -995,11 +1335,20 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         st["reasoning"] += parsed["reasoning"]
         st["cache_read"] += parsed["cache_read"]
         st["cache_write"] += parsed["cache_write"]
+        st["cost"] += parsed.get("cost") or 0.0
+        bump_speed(st, parsed)
         turns.append(
             {
                 "time": tc,
                 "time_label": datetime.fromtimestamp(tc / 1000).strftime("%m-%d %H:%M:%S") if tc else "",
                 "model": parsed["model"],
+                "provider": parsed["provider"],
+                "cost": round(parsed.get("cost") or 0.0, 6),
+                "cost_fmt": format_money(parsed.get("cost") or 0.0),
+                "priced": parsed.get("priced", False),
+                "ttft_ms": parsed["ttft_ms"],
+                "elapsed_ms": parsed["elapsed_ms"],
+                "tps": round(parsed["tps"], 1) if parsed["tps"] is not None else None,
                 **{k: parsed[k] for k in ("input", "output", "reasoning", "cache_read", "cache_write", "total")},
             }
         )
@@ -1012,10 +1361,14 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         "project_name": os.path.basename((meta["directory"] if meta else "").rstrip("/\\")) or "(未分配目录)",
         "created": int(meta["time_created"]) if meta else 0,
         "updated": int(meta["time_updated"]) if meta else 0,
+        "money": {**money_meta(), "unit": PRICE_UNIT, "configured": len(_PRICE_STATE["entries"])},
         "totals": {
             **totals,
             "fmt": format_token_lx(totals["tokens"]),
             "cache_hit": cache_hit_rate(totals["cache_read"], totals["cache_write"], totals["input"]),
+            "cost": round(totals["cost"], 6),
+            "cost_fmt": format_money(totals["cost"]),
+            **pack_speed(gstat),
         },
         "models": [
             pack_mstat(mid, st, totals["tokens"])
@@ -1037,6 +1390,7 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
         day = datetime.strptime(date_str, "%Y-%m-%d")
     except ValueError:
         return {"ok": False, "error": "bad date"}
+    load_prices()
     start = int(day.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
     end = start + 86400 * 1000
     # 只查当天消息，避免每次全库扫描
@@ -1093,6 +1447,7 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
             if st:
                 stacks.append(pack_mstat(mid, st, hour_tokens[h]))
         o_tok = o_in = o_out = o_cr = o_cw = o_turns = 0
+        o_cost = 0.0
         for mid, st in hm.items():
             if mid not in top_models:
                 o_tok += st.get("tokens", 0)
@@ -1101,10 +1456,11 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
                 o_cr += st.get("cache_read", 0)
                 o_cw += st.get("cache_write", 0)
                 o_turns += st.get("turns", 0)
+                o_cost += st.get("cost", 0.0) or 0.0
         if o_tok or o_turns:
             stacks.append(pack_mstat("其他", {
                 "tokens": o_tok, "turns": o_turns, "input": o_in, "output": o_out,
-                "reasoning": 0, "cache_read": o_cr, "cache_write": o_cw,
+                "reasoning": 0, "cache_read": o_cr, "cache_write": o_cw, "cost": o_cost,
             }, hour_tokens[h]))
         hourly.append({
             "hour": h,
@@ -1134,17 +1490,23 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
     }
     # 当日合计 IO / 命中
     t_in = t_out = t_cr = t_cw = 0
+    t_cost = 0.0
     day_model_tot: Dict[str, Dict[str, int]] = defaultdict(new_mstat)
     for it in items:
         t_in += it["input"]
         t_out += it["output"] + it["reasoning"]
         t_cr += it["cache_read"]
         t_cw += it["cache_write"]
+        t_cost += it.get("cost") or 0.0
         bump_mstat(day_model_tot[it["model"]], it, it["total"])
+        bump_speed(day_model_tot[it["model"]], it)
     result["input"] = t_in
     result["output"] = t_out
     result["cache"] = t_cr + t_cw
     result["cache_hit"] = cache_hit_rate(t_cr, t_cw, t_in)
+    result["cost"] = round(t_cost, 6)
+    result["cost_fmt"] = format_money(t_cost)
+    result["money"] = {**money_meta(), "unit": PRICE_UNIT, "configured": len(_PRICE_STATE["entries"])}
     turns_n = result["turns"]
     result["avg"] = round(total / turns_n) if turns_n else 0
     result["avg_fmt"] = format_token_lx(total / turns_n) if turns_n else "0"
@@ -1175,6 +1537,7 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
         total += t
         mid = it["model"]
         bump_mstat(model_agg[mid], it, t)
+        bump_speed(model_agg[mid], it)
         model_last[mid] = max(model_last.get(mid, 0), it["time"])
 
         sid = it["session_id"]
@@ -1192,6 +1555,7 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
                 },
             )
             bump_mstat(s, it, t)
+            bump_speed(s, it)
             s["last"] = max(s["last"], it["time"])
             s["models"][mid] += t
             if it["title"] and len(it["title"]) > len(s["title"] or ""):
@@ -1210,11 +1574,13 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
             },
         )
         bump_mstat(p, it, t)
+        bump_speed(p, it)
         p["output"] += it.get("reasoning", 0)
         p["last"] = max(p["last"], it["time"])
         if sid:
             p["sessions"].add(sid)
         bump_mstat(p["model_stats"][mid], it, t)
+        bump_speed(p["model_stats"][mid], it)
 
     by_model = []
     for mid, st in sorted(model_agg.items(), key=lambda x: -x[1]["tokens"]):
@@ -1248,6 +1614,10 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
                 "reasoning": st["reasoning"],
                 "cache": st["cache_read"] + st["cache_write"],
                 "cache_hit": cache_hit_rate(st["cache_read"], st["cache_write"], st["input"]),
+                "cost": round(st.get("cost", 0.0), 6),
+                "cost_fmt": format_money(st.get("cost", 0.0)),
+                "priced_n": st.get("priced", 0),
+                **pack_speed(st),
                 "sessions": len(top_sess),
                 "last": model_last.get(mid, 0),
                 "last_label": datetime.fromtimestamp(model_last.get(mid, 0) / 1000).strftime("%m-%d %H:%M")
@@ -1282,6 +1652,10 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
                 "avg": round(s["tokens"] / turns) if turns else 0,
                 "avg_fmt": format_token_lx(s["tokens"] / turns) if turns else "0",
                 "cache_hit": cache_hit_rate(s["cache_read"], s["cache_write"], s["input"]),
+                "cost": round(s.get("cost", 0.0), 6),
+                "cost_fmt": format_money(s.get("cost", 0.0)),
+                "priced_n": s.get("priced", 0),
+                **pack_speed(s),
                 "models": models[:4],
             }
         )
@@ -1325,6 +1699,9 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
                 "avg": round(p["tokens"] / turns) if turns else 0,
                 "avg_fmt": format_token_lx(p["tokens"] / turns) if turns else "0",
                 "cache_hit": cache_hit_rate(p["cache_read"], p["cache_write"], p["input"]),
+                "cost": round(p.get("cost", 0.0), 6),
+                "cost_fmt": format_money(p.get("cost", 0.0)),
+                **pack_speed(p),
                 "last": p["last"],
                 "last_label": datetime.fromtimestamp(p["last"] / 1000).strftime("%m-%d %H:%M") if p["last"] else "",
                 "models": models,
@@ -1347,6 +1724,7 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
         return hit
     if not dates:
         return {"ok": False, "error": "no dates"}
+    load_prices()
 
     # 合并各日 hourly / models
     hour_tokens = [0] * 24
@@ -1354,6 +1732,7 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
     hour_models: List[Dict[str, Dict[str, int]]] = [defaultdict(new_mstat) for _ in range(24)]
     day_model_tot: Dict[str, Dict[str, int]] = defaultdict(new_mstat)
     total = turns_n = t_in = t_out = t_cr = t_cw = 0
+    t_cost = 0.0
 
     for ds in dates[:32]:  # 防过多
         try:
@@ -1384,13 +1763,16 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
                 hour_tokens[h] += it["total"]
                 hour_turns[h] += 1
                 bump_mstat(hour_models[h][it["model"]], it, it["total"])
+                bump_speed(hour_models[h][it["model"]], it)
                 bump_mstat(day_model_tot[it["model"]], it, it["total"])
+                bump_speed(day_model_tot[it["model"]], it)
                 total += it["total"]
                 turns_n += 1
                 t_in += it["input"]
                 t_out += it["output"] + it["reasoning"]
                 t_cr += it["cache_read"]
                 t_cw += it["cache_write"]
+                t_cost += it.get("cost") or 0.0
         finally:
             conn.close()
 
@@ -1409,6 +1791,7 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
             if st:
                 stacks.append(pack_mstat(mid, st, hour_tokens[h]))
         o_tok = o_in = o_out = o_cr = o_cw = o_turns = 0
+        o_cost = 0.0
         for mid, st in hm.items():
             if mid not in top_models:
                 o_tok += st.get("tokens", 0)
@@ -1417,10 +1800,11 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
                 o_cr += st.get("cache_read", 0)
                 o_cw += st.get("cache_write", 0)
                 o_turns += st.get("turns", 0)
+                o_cost += st.get("cost", 0.0) or 0.0
         if o_tok or o_turns:
             stacks.append(pack_mstat("其他", {
                 "tokens": o_tok, "turns": o_turns, "input": o_in, "output": o_out,
-                "reasoning": 0, "cache_read": o_cr, "cache_write": o_cw,
+                "reasoning": 0, "cache_read": o_cr, "cache_write": o_cw, "cost": o_cost,
             }, hour_tokens[h]))
         hourly.append({
             "hour": h,
@@ -1442,6 +1826,9 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
         "output": t_out,
         "cache": t_cr + t_cw,
         "cache_hit": cache_hit_rate(t_cr, t_cw, t_in),
+        "cost": round(t_cost, 6),
+        "cost_fmt": format_money(t_cost),
+        "money": {**money_meta(), "unit": PRICE_UNIT, "configured": len(_PRICE_STATE["entries"])},
         "avg": round(total / turns_n) if turns_n else 0,
         "avg_fmt": format_token_lx(total / turns_n) if turns_n else "0",
         "models": [
@@ -1459,6 +1846,9 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
 
 def export_csv(range_key: str) -> str:
     items = collect_rows(range_key)
+    load_prices()
+    money = money_meta()
+    price_unit = PRICE_UNIT
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(
@@ -1468,6 +1858,7 @@ def export_csv(range_key: str) -> str:
             "title",
             "project",
             "directory",
+            "provider",
             "model",
             "input",
             "output",
@@ -1475,6 +1866,10 @@ def export_csv(range_key: str) -> str:
             "cache_read",
             "cache_write",
             "total",
+            f"est_cost_{money['currency']}",
+            "elapsed_ms",
+            "ttft_ms",
+            "tps",
         ]
     )
     for it in items:
@@ -1486,6 +1881,7 @@ def export_csv(range_key: str) -> str:
                 it["title"],
                 it["project_name"],
                 it["directory"],
+                it.get("provider", ""),
                 it["model"],
                 it["input"],
                 it["output"],
@@ -1493,9 +1889,59 @@ def export_csv(range_key: str) -> str:
                 it["cache_read"],
                 it["cache_write"],
                 it["total"],
+                round(it.get("cost") or 0.0, 6) if it.get("priced") else "",
+                it.get("elapsed_ms") if it.get("elapsed_ms") is not None else "",
+                it.get("ttft_ms") if it.get("ttft_ms") is not None else "",
+                round(it["tps"], 1) if it.get("tps") is not None else "",
             ]
         )
+    buf.write(f"# price_unit=tokens:{price_unit}; unpriced rows leave est_cost empty\n")
     return buf.getvalue()
+
+
+def prices_payload() -> Dict[str, Any]:
+    """价格表 + 本机实际出现的 provider/model 组合（供前端一键补齐价格）。"""
+    st = load_prices()
+    agg: Dict[str, Dict[str, Any]] = {}
+    for it in load_full_items():
+        k = price_key(it.get("provider", ""), it["model"])
+        cur = agg.get(k)
+        if cur is None:
+            cur = agg[k] = {
+                "provider": it.get("provider", ""),
+                "model": it["model"],
+                "tokens": 0,
+                "turns": 0,
+            }
+        cur["tokens"] += it["total"]
+        cur["turns"] += 1
+
+    available: List[Dict[str, Any]] = []
+    for cur in agg.values():
+        price = price_for(cur["provider"], cur["model"])
+        cur["configured"] = price is not None
+        cur["tokens_fmt"] = format_token_lx(cur["tokens"])
+        cur["last_cost"] = None
+        if price is not None:
+            cur["unit_price"] = {
+                "input": price["input"],
+                "output": price["output"],
+                "cache_read": price["cache_read"],
+                "cache_write": price["cache_write"],
+            }
+        available.append(cur)
+    available.sort(key=lambda x: -x["tokens"])
+
+    return {
+        "ok": True,
+        "currency": st["currency"],
+        "symbol": st["symbol"],
+        "unit": PRICE_UNIT,
+        "entries": st["entries"],
+        "available": available,
+        "unpriced": [a for a in available if not a["configured"]][:50],
+        "file": str(CONFIG_PATH),
+    }
 
 
 def get_user_quota() -> Dict[str, Any]:
@@ -1730,7 +2176,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "MiMoTokenStats/1.0.1"
+    server_version = "MiMoTokenStats/1.1.0"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
@@ -1853,6 +2299,26 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body_b)
+                return
+
+            if path == "/api/prices":
+                if not self._require_auth():
+                    self._json({"ok": False, "error": "unauthorized", "login": "/login"}, 401)
+                    return
+                body = self._read_body_json()
+                entries = body.get("entries")
+                if not isinstance(entries, list):
+                    self._json({"ok": False, "error": "entries 必须是数组"}, 400)
+                    return
+                if len(entries) > 500:
+                    self._json({"ok": False, "error": "价格条目过多（上限 500）"}, 400)
+                    return
+                try:
+                    save_prices({"currency": body.get("currency"), "entries": entries})
+                except OSError as e:
+                    self._json({"ok": False, "error": f"写入失败：{e}"}, 500)
+                    return
+                self._json({"ok": True, "saved": len(_PRICE_STATE["entries"])})
                 return
 
             self._json({"ok": False, "error": "not found", "path": path}, 404)
@@ -1978,6 +2444,18 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 try:
                     self._json(get_days_hourly(date_list))
+                except Exception as e:
+                    self._json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if path == "/api/prices":
+                if not self._require_auth():
+                    self._json({"ok": False, "error": "unauthorized", "login": "/login"}, 401)
+                    return
+                try:
+                    self._json(prices_payload())
+                except FileNotFoundError as e:
+                    self._json({"ok": False, "error": str(e)}, 503)
                 except Exception as e:
                     self._json({"ok": False, "error": str(e)}, 500)
                 return

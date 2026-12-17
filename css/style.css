@@ -638,7 +638,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 /* ── KPI ─────────────────────────────────────────────────── */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
 }
 .kpi-card {
@@ -1348,6 +1348,13 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   min-width: 88px;
   white-space: nowrap;
 }
+.data-table th.cost-col,
+.data-table td.cost-col {
+  width: 11%;
+  min-width: 78px;
+  white-space: nowrap;
+}
+.data-table td.cost-cell { color: var(--accent); font-weight: 600; }
 .data-table th {
   text-align: left;
   font-size: 11px;
@@ -1759,7 +1766,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 
 /* ── Responsive ──────────────────────────────────────────── */
 @media (max-width: 960px) {
-  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .kpi-grid { grid-template-columns: repeat(3, 1fr); }
   .mid-grid { grid-template-columns: 1fr; }
   .top-grid { grid-template-columns: 1fr; }
   .insight-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1892,11 +1899,13 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   .heatmap-scroll { padding-bottom: 8px; }
   .heatmap-wrap { margin-inline: -2px; }
 
-  /* 会话表：窄屏隐藏项目/占比，数字与时间不换行 */
+  /* 会话表：窄屏隐藏项目/占比/命中率，给费用列腾位置 */
   .data-table th.bar-col,
   .data-table td.bar-col,
   .data-table th.proj-col,
-  .data-table td.proj-col { display: none; }
+  .data-table td.proj-col,
+  .data-table th.hit-col,
+  .data-table td.hit-col { display: none; }
   .data-table { font-size: 12px; }
   .data-table th,
   .data-table td { padding: 9px 5px; }
@@ -1905,7 +1914,11 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   .data-table th.num,
   .data-table td.num { white-space: nowrap; }
   .data-table th.tok-col,
-  .data-table td.tok-col { width: 22%; min-width: 0; }
+  .data-table td.tok-col { width: 20%; min-width: 0; }
+  .data-table th.cost-col,
+  .data-table td.cost-col { width: 20%; min-width: 0; font-size: 11.5px; }
+  .data-table th:first-child,
+  .data-table td:first-child { width: 34%; }
   .data-table .title-cell {
     max-width: none;
     overflow: hidden;
@@ -1920,7 +1933,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   }
   .data-table td:first-child { min-width: 0; overflow: hidden; }
   .data-table th:last-child,
-  .data-table td:last-child { width: 28%; }
+  .data-table td:last-child { width: 20%; }
 
   .btn { min-height: 36px; }
   .top-grid { grid-template-columns: 1fr; }
@@ -2350,6 +2363,122 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   display: flex;
   justify-content: center;
   padding-top: 12px;
+}
+
+/* ── Price editor ────────────────────────────────────────── */
+.price-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.price-currency-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.price-currency-field .field-label { margin: 0; white-space: nowrap; }
+.price-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.price-toolbar-actions .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  min-height: 0;
+}
+.price-unpriced-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+.price-unpriced-hint:empty { display: none; }
+.price-table-wrap {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+.price-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+.price-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+.price-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.price-table tr:last-child td { border-bottom: none; }
+.price-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.price-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.price-num {
+  text-align: right;
+  width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+.price-model { min-width: 130px; }
+.price-prov { min-width: 92px; }
+.price-del {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.price-del:hover { background: color-mix(in srgb, var(--danger, #ff7b72) 16%, transparent); color: var(--danger, #ff7b72); }
+.price-empty {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 10px 2px;
+}
+#price-card .settings-actions { margin-top: 10px; }
+
+/* 费用 / 速度的细节样式 */
+.dk.dk-speed .v { color: var(--text); }
+.turn-item .t-io.t-speed {
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .price-table-wrap { max-height: 220px; }
+  .price-model { min-width: 108px; }
+  .price-num { width: 58px; }
+  .price-prov { min-width: 70px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

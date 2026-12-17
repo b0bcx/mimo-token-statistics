@@ -86,6 +86,11 @@
           <div class="kpi-meta" id="kpi-total-meta">—</div>
         </article>
         <article class="kpi-card">
+          <div class="kpi-label">预估费用</div>
+          <div class="kpi-value" id="kpi-cost">—</div>
+          <div class="kpi-meta" id="kpi-cost-meta">—</div>
+        </article>
+        <article class="kpi-card">
           <div class="kpi-label">会话请求</div>
           <div class="kpi-value" id="kpi-turns">—</div>
           <div class="kpi-meta" id="kpi-turns-meta">—</div>
@@ -94,6 +99,11 @@
           <div class="kpi-label">缓存命中率</div>
           <div class="kpi-value" id="kpi-cache">—</div>
           <div class="kpi-meta" id="kpi-cache-meta">—</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">生成速度</div>
+          <div class="kpi-value" id="kpi-speed">—</div>
+          <div class="kpi-meta" id="kpi-speed-meta">—</div>
         </article>
       </section>
 
@@ -167,6 +177,9 @@
             <div class="panel-tools">
               <select id="model-sort" class="select" aria-label="模型排序">
                 <option value="tokens" selected>按消耗</option>
+                <option value="cost">按费用</option>
+                <option value="tps">按速度</option>
+                <option value="ttft">按首字</option>
                 <option value="last">按最近</option>
                 <option value="turns">按轮次</option>
                 <option value="avg">按次均</option>
@@ -195,6 +208,9 @@
             <div class="panel-tools">
               <select id="project-sort" class="select" aria-label="项目排序">
                 <option value="tokens" selected>按消耗</option>
+                <option value="cost">按费用</option>
+                <option value="tps">按速度</option>
+                <option value="ttft">按首字</option>
                 <option value="last">按最近</option>
                 <option value="turns">按轮次</option>
                 <option value="avg">按次均</option>
@@ -236,6 +252,9 @@
             <select id="session-sort" class="select" aria-label="排序">
               <option value="last" selected>按最近</option>
               <option value="tokens">按消耗</option>
+              <option value="cost">按费用</option>
+              <option value="tps">按速度</option>
+              <option value="ttft">按首字</option>
               <option value="turns">按轮次</option>
               <option value="avg">按次均</option>
               <option value="input">按输入</option>
@@ -259,14 +278,15 @@
                 <th>会话</th>
                 <th class="proj-col">项目</th>
                 <th class="num">轮次</th>
-                <th class="num">命中率</th>
+                <th class="num hit-col">命中率</th>
                 <th class="num tok-col">消耗</th>
+                <th class="num cost-col">预估费用</th>
                 <th class="bar-col">占比</th>
-                <th class="num">最近</th>
+                <th class="num last-col">最近</th>
               </tr>
             </thead>
             <tbody id="session-tbody">
-              <tr class="loading-row"><td colspan="7">加载中…</td></tr>
+              <tr class="loading-row"><td colspan="8">加载中…</td></tr>
             </tbody>
           </table>
         </div>
@@ -380,6 +400,55 @@
         </div>
       </div>
 
+      <!-- 模型价格：用于把 token 换算成预估费用 -->
+      <div class="set-card" id="price-card">
+        <div class="set-card-head">
+          <h3 class="set-card-title">模型价格</h3>
+          <p class="set-card-sub">按每 100 万 tokens 填单价，看板据此估算费用；只保存在本机 prices.json</p>
+        </div>
+        <div class="price-toolbar">
+          <label class="price-currency-field">
+            <span class="field-label">币种</span>
+            <select id="price-currency" class="select set-select" aria-label="币种">
+              <option value="CNY">CNY ¥</option>
+              <option value="USD">USD $</option>
+              <option value="EUR">EUR €</option>
+              <option value="JPY">JPY JP¥</option>
+              <option value="HKD">HKD HK$</option>
+            </select>
+          </label>
+          <div class="price-toolbar-actions">
+            <button type="button" class="btn ghost" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里">补齐未配置</button>
+            <button type="button" class="btn ghost" id="price-add-row">添加一行</button>
+          </div>
+        </div>
+        <div class="price-unpriced-hint" id="price-unpriced-hint"></div>
+        <div class="price-table-wrap">
+          <table class="price-table">
+            <thead>
+              <tr>
+                <th>渠道</th>
+                <th>模型</th>
+                <th>输入</th>
+                <th>输出</th>
+                <th>缓存读</th>
+                <th>缓存写</th>
+                <th aria-label="操作"></th>
+              </tr>
+            </thead>
+            <tbody id="price-tbody"></tbody>
+          </table>
+        </div>
+        <div class="price-empty" id="price-empty" hidden>还没有价格。点「补齐未配置」按本机模型自动生成行。</div>
+        <div class="settings-msg" id="price-msg" role="status" aria-live="polite"></div>
+        <div class="settings-actions">
+          <p class="settings-hint">输出单价一并用于 reasoning tokens；渠道留空表示所有渠道通用。</p>
+          <button type="button" class="btn primary" id="price-save">保存价格</button>
+        </div>
+        <datalist id="price-providers"></datalist>
+        <datalist id="price-models"></datalist>
+      </div>
+
       <!-- 修改密码：默认隐藏，点状态条「修改密码」展开 -->
       <div class="set-card" id="password-card" hidden>
         <div class="set-card-head">
@@ -424,6 +493,8 @@
           <li><code>mimo-flash</code> / <code>mimo-pro</code>：桌面端 <strong>Smart</strong> 入口自动路由后的具体模型；<code>mimo-x-flash-preview</code> / <code>mimo-x-pro-preview</code>：未走 Smart 路由的常规 flash / pro；<code>mimo-auto</code>：旧版 mimocode CLI 的模型 ID。</li>
           <li>不同入口的模型 ID 会按数据源原样并列展示，不自动合并。</li>
           <li>总消耗 = input + output + reasoning + cache.read + cache.write（存在 <code>tokens.total</code> 时优先使用）。</li>
+          <li>预估费用 = 各 token 项 × 你在「模型价格」里填的单价，属于<strong>估算</strong>，不是账单；未配置价格的模型按 0 计。</li>
+          <li>生成速度 = (output + reasoning) ÷ 实际解码耗时（已剔除首 token 等待）；首字延迟 = 请求发出到首个流式片段落库；两者都只统计有完整时间戳的请求，挂起或中断的请求不计入。</li>
         </ul>
       </div>
     </div>

@@ -11,3 +11,5 @@ Thumbs.db
 !assets/**/*.png
 .idea/
 .vscode/
+prices.json
+_shots/

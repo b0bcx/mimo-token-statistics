@@ -147,6 +147,41 @@
     return (Number(n) || 0).toLocaleString("zh-CN");
   }
 
+  function moneySymbol() {
+    return state.data?.money?.symbol || "¥";
+  }
+
+  // 与后端 format_money 保持一致的分档，避免同一个数字两种写法
+  function money(v) {
+    const n = Number(v) || 0;
+    const sym = moneySymbol();
+    if (n <= 0) return sym + "0";
+    if (n < 0.01) return sym + n.toFixed(4);
+    if (n < 1) return sym + n.toFixed(3);
+    if (n < 1000) return sym + n.toFixed(2);
+    return sym + n.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function formatTps(v) {
+    const n = Number(v);
+    if (!n) return "—";
+    return `${round1(n)} tok/s`;
+  }
+
+  // 一条价目都没匹配上时显示「—」，避免把未配价读成免费
+  function costLabel(obj) {
+    if (!obj) return "—";
+    if (obj.priced_n === 0 && !(Number(obj.cost) > 0)) return "—";
+    return obj.cost_fmt || money(obj.cost);
+  }
+
+  function formatMs(ms) {
+    const n = Number(ms);
+    if (!n || n < 0) return "—";
+    if (n < 1000) return `${Math.round(n)}ms`;
+    return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}s`;
+  }
+
   function escapeHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -392,6 +427,20 @@
     set("#kpi-turns-meta", `${t.sessions || 0} 会话 · 次均 ${t.avg_per_turn_fmt}`);
     set("#kpi-cache", (t.cache_hit ?? 0) + "%");
     set("#kpi-cache-meta", `入 ${formatTok(t.input)} · 出 ${formatTok(t.output)} · 缓存 ${formatTok(t.cache)}`);
+
+    const configured = Number(data.money?.configured) || 0;
+    set("#kpi-cost", configured ? t.cost_fmt || money(t.cost) : "—");
+    if (!configured) {
+      set("#kpi-cost-meta", "未配置价格 · 在设置里添加");
+    } else if (t.cost > 0) {
+      const avg = data.chart_days ? t.cost / data.chart_days : 0;
+      set("#kpi-cost-meta", `日均 ${money(avg)} · ${configured} 条价目`);
+    } else {
+      set("#kpi-cost-meta", "本期无已配价模型的消耗");
+    }
+
+    set("#kpi-speed", formatTps(t.tps));
+    set("#kpi-speed-meta", `首字 ${formatMs(t.ttft_ms)} · ${exact(t.speed_n)} 次采样`);
   }
 
   // ── daily calendar heatmap ────────────────────────────────
@@ -484,6 +533,7 @@
         return `
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
+          <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(d.cost_fmt || money(d.cost))}</strong></div>
           <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
           <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(d.input)} / ${formatTok(d.output)} / ${formatTok(d.cache)}</strong></div>
           <div class="tt-row"><span>命中率</span><strong>${d.cache_hit ?? 0}%</strong></div>
@@ -541,13 +591,21 @@
     const tokens = Number(d.tokens) || 0;
     const share = Number(d.share) || 0;
     const turns = Number(d.turns) || 0;
+    const costFmt = costLabel({ cost_fmt: d.cost_fmt, priced_n: d.priced_n, cost: 0 });
+    const tps = Number(d.tps) || 0;
     return `
       <div class="hc-title">${escapeHtml(d.model || "")}</div>
       <div class="hc-row"><span>消耗</span><strong>${formatTok(tokens)}（${exact(tokens)}）</strong></div>
+      <div class="hc-row"><span>预估费用</span><strong>${escapeHtml(costFmt)}</strong></div>
       <div class="hc-row"><span>占比</span><strong>${share}%</strong></div>
       ${turns ? `<div class="hc-row"><span>请求 / 次均</span><strong>${exact(turns)} 次/${formatTok(tokens / turns)}</strong></div>` : ""}
+      ${tps ? `<div class="hc-row"><span>速度 / 首字</span><strong>${formatTps(tps)} · ${formatMs(d.ttft_ms)}</strong></div>` : ""}
       <div class="hc-row"><span>入/出/缓存</span><strong>${formatTok(Number(d.input) || 0)} / ${formatTok(Number(d.output) || 0)} / ${formatTok(Number(d.cache) || 0)}</strong></div>
       <div class="hc-row"><span>命中率</span><strong>${Number(d.cache_hit) || 0}%</strong></div>`;
+  }
+
+  function modelHoverAttrs(m) {
+    return `data-model="${escapeHtml(m.model)}" data-tokens="${m.tokens}" data-share="${m.share || 0}" data-turns="${m.turns || 0}" data-input="${m.input || 0}" data-output="${m.output || 0}" data-cache="${m.cache || 0}" data-cache-hit="${m.cache_hit || 0}" data-cost-fmt="${escapeHtml(m.cost_fmt || "")}" data-priced="${m.priced_n || 0}" data-tps="${m.tps || ""}" data-ttft="${m.ttft_ms ?? ""}"`;
   }
 
   function bindDayDetailHover(root) {
@@ -561,6 +619,10 @@
         output: row.dataset.output,
         cache: row.dataset.cache,
         cache_hit: row.dataset.cacheHit,
+        cost_fmt: row.dataset.costFmt,
+        priced_n: Number(row.dataset.priced) || 0,
+        tps: row.dataset.tps,
+        ttft_ms: row.dataset.ttft,
       };
       const html = modelDetailHoverHtml(payload);
       row.addEventListener("mousemove", (ev) => showHoverCard(ev, html));
@@ -581,6 +643,7 @@
       statsEl.innerHTML = `
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${escapeHtml(payload.fmt || formatTok(payload.tokens))}</span><span class="ss-x">${exact(payload.tokens)}</span></div>
+          <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(payload.cost_fmt || money(payload.cost))}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(payload.turns)}</span></div>
           <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${payload.cache_hit ?? 0}%</span></div>
@@ -601,7 +664,7 @@
           meta: `${formatTok(m.tokens)} · ${m.share}%`,
           pct: m.share,
           fillClass: `model-${i % 4}`,
-          dataAttrs: `data-model="${escapeHtml(m.model)}" data-tokens="${m.tokens}" data-share="${m.share}" data-turns="${m.turns || 0}" data-input="${m.input || 0}" data-output="${m.output || 0}" data-cache="${m.cache || 0}" data-cache-hit="${m.cache_hit || 0}"`,
+          dataAttrs: modelHoverAttrs(m),
         })
       )
       .join("");
@@ -679,6 +742,8 @@
           input: d.input,
           output: d.output,
           cache: d.cache,
+          cost: d.cost,
+          cost_fmt: d.cost_fmt,
           models: d.models,
         },
         dates.length === 1 ? dates[0] : `${dates.join(", ")} · ${dates.length} 天`
@@ -1043,6 +1108,7 @@
       statsEl.innerHTML = `
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${formatTok(h.tokens)}</span><span class="ss-x">${exact(h.tokens)}</span></div>
+          <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(h.cost_fmt || money(h.cost))}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(h.turns)}</span></div>
           <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${h.cache_hit ?? 0}%</span></div>
@@ -1066,7 +1132,7 @@
           meta: `${formatTok(s.tokens)} · ${share}%`,
           pct: share,
           fillClass: `model-${i % 4}`,
-          dataAttrs: `data-model="${escapeHtml(s.model)}" data-tokens="${s.tokens}" data-share="${share}" data-turns="${s.turns || 0}" data-input="${s.input || 0}" data-output="${s.output || 0}" data-cache="${s.cache || 0}" data-cache-hit="${s.cache_hit || 0}"`,
+          dataAttrs: modelHoverAttrs({ ...s, share }),
         });
       })
       .join("");
@@ -1135,6 +1201,22 @@
       case "hit":
         arr.sort((a, b) => num(b, "cache_hit") - num(a, "cache_hit"));
         break;
+      case "cost":
+        arr.sort((a, b) => num(b, "cost") - num(a, "cost"));
+        break;
+      case "tps":
+        arr.sort((a, b) => num(b, "tps") - num(a, "tps"));
+        break;
+      case "ttft":
+        // 首字越小越好；无采样（0）排最后
+        arr.sort((a, b) => {
+          const x = num(a, "ttft_ms");
+          const y = num(b, "ttft_ms");
+          if (!x) return 1;
+          if (!y) return -1;
+          return x - y;
+        });
+        break;
       default:
         arr.sort((a, b) => num(b, tokensKey) - num(a, tokensKey));
     }
@@ -1157,9 +1239,9 @@
         const open = state.openModel === m.model;
         return rankRow({
           name: m.model,
-          meta: `${m.fmt} · ${formatShare(m.share)} · 命中 ${m.cache_hit}%`,
+          meta: `${m.fmt} · ${costLabel(m)} · ${formatShare(m.share)}`,
           pct: m.share,
-          sub: `${m.turns} 次/${m.avg_fmt}`,
+          sub: `${m.turns} 次/${m.avg_fmt} · ${formatTps(m.tps)} · 首字 ${formatMs(m.ttft_ms)}`,
           fillClass: `model-${i % 4}`,
           id: m.model,
           kind: "model",
@@ -1183,6 +1265,9 @@
         </div>
         <div class="rank-detail-grid">
           <div class="mini-row"><span class="n">请求 / 次均</span><span class="v">${exact(turns)} 次/${m.avg_fmt || formatTok(turns ? m.tokens / turns : 0)}</span></div>
+          <div class="mini-row"><span class="n">预估费用</span><span class="v">${escapeHtml(costLabel(m))}${m.priced_n && m.turns ? ` · 次均 ${money((m.cost || 0) / m.turns)}` : ""}</span></div>
+          <div class="mini-row"><span class="n">生成速度</span><span class="v">${formatTps(m.tps)}${m.speed_n ? ` · ${exact(m.speed_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(m.ttft_ms)}${m.ttft_n ? ` · ${exact(m.ttft_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">入/出/缓存</span><span class="v">${formatTok(m.input)} / ${formatTok(m.output)} / ${formatTok(m.cache)}</span></div>
           <div class="mini-row"><span class="n">会话</span><span class="v">${m.sessions || 0}</span></div>
           <div class="mini-row"><span class="n">命中率</span><span class="v">${m.cache_hit}%</span></div>
@@ -1219,9 +1304,9 @@
         const open = state.openProject === p.name;
         return rankRow({
           name: p.name,
-          meta: `${p.fmt} · ${formatShare(p.share)} · 命中 ${p.cache_hit}%`,
+          meta: `${p.fmt} · ${costLabel(p)} · ${formatShare(p.share)}`,
           pct: p.share,
-          sub: `${p.sessions} 会话 · ${p.turns} 轮${p.path ? " · " + shortPath(p.path) : ""}`,
+          sub: `${p.sessions} 会话 · ${p.turns} 轮 · ${formatTps(p.tps)}${p.path ? " · " + shortPath(p.path) : ""}`,
           id: p.name,
           kind: "project",
           open,
@@ -1240,17 +1325,23 @@
     return `
       <div class="rank-detail">
         <div class="rank-detail-head">
-          <span class="rank-detail-title">模型分布</span>
+          <span class="rank-detail-title">预估费用</span>
           <button type="button" class="rank-detail-close" data-collapse="1" aria-label="收起">×</button>
         </div>
         <div class="rank-detail-grid">
+          <div class="mini-row"><span class="n">费用 / 次均</span><span class="v">${escapeHtml(costLabel(p))}${p.priced_n && p.turns ? ` · ${money((p.cost || 0) / p.turns)}` : ""}</span></div>
+          <div class="mini-row"><span class="n">生成速度</span><span class="v">${formatTps(p.tps)}${p.speed_n ? ` · ${exact(p.speed_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(p.ttft_ms)}</span></div>
+          <div class="mini-row"><span class="n">命中率</span><span class="v">${p.cache_hit}%</span></div>
+        </div>
+        <div class="rank-detail-title">模型分布</div>
         ${
           models.length
             ? models
                 .slice(0, 8)
                 .map(
                   (m) =>
-                    `<div class="mini-row" data-model="${escapeHtml(m.model)}" data-tokens="${m.tokens}" data-share="${m.share}" data-turns="${m.turns || 0}" data-input="${m.input || 0}" data-output="${m.output || 0}" data-cache="${m.cache || 0}" data-cache-hit="${m.cache_hit || 0}" style="cursor:default"><span class="n">${escapeHtml(m.model)}</span><span class="v">${formatTok(m.tokens)} · ${m.share}%</span></div>`
+                    `<div class="mini-row" ${modelHoverAttrs(m)} style="cursor:default"><span class="n">${escapeHtml(m.model)}</span><span class="v">${formatTok(m.tokens)} · ${costLabel(m)} · ${m.share}%</span></div>`
                 )
                 .join("")
             : `<div class="mini-row"><span class="n">无</span></div>`
@@ -1402,15 +1493,16 @@
           </td>
           <td class="proj-col" title="${escapeHtml(s.directory || "")}">${escapeHtml(s.project_name || "—")}</td>
           <td class="num">${exact(s.turns)}</td>
-          <td class="num">${s.cache_hit ?? 0}%</td>
+          <td class="num hit-col">${s.cache_hit ?? 0}%</td>
           <td class="num tok-col" style="color:var(--text);font-weight:600">${s.fmt}</td>
+          <td class="num cost-col cost-cell">${escapeHtml(costLabel(s))}</td>
           <td class="bar-col">
             <div class="share-cell">
               <div class="mini-bar"><i style="width:${Math.min(100, Math.max(s.share > 0 ? 2 : 0, s.share || 0))}%"></i></div>
               <span class="share-num">${s.share ?? 0}%</span>
             </div>
           </td>
-          <td class="num">${escapeHtml(s.last_label || "—")}</td>
+          <td class="num last-col">${escapeHtml(s.last_label || "—")}</td>
         </tr>`;
       })
       .join("");
@@ -1479,7 +1571,9 @@
         const cache = t.cache_read + t.cache_write;
         kpis.innerHTML = `
           <div class="dk"><div class="l">消耗</div><div class="v">${t.fmt}</div></div>
+          <div class="dk"><div class="l">预估费用</div><div class="v v-sm">${escapeHtml(t.cost_fmt || money(t.cost))}</div></div>
           <div class="dk"><div class="l">请求 / 次均</div><div class="v v-sm">${exact(nTurns)} 次/${avgFmt}</div></div>
+          <div class="dk dk-speed"><div class="l">速度 / 首字</div><div class="v v-sm">${formatTps(t.tps)} · ${formatMs(t.ttft_ms)}</div></div>
           <div class="dk dk-io-desktop"><div class="l">入 / 出 / 缓存</div>
             <div class="v v-io">
               <span class="io-item"><em>入</em>${formatTok(t.input)}</span>
@@ -1504,10 +1598,10 @@
             .map((m, i) => {
               const color = MODEL_COLORS[i % MODEL_COLORS.length];
               return `
-              <div class="drawer-model-row" data-model="${escapeHtml(m.model)}" data-tokens="${m.tokens}" data-share="${m.share}" data-turns="${m.turns || 0}" data-input="${m.input || 0}" data-output="${m.output || 0}" data-cache="${m.cache || 0}" data-cache-hit="${m.cache_hit || 0}">
+              <div class="drawer-model-row" ${modelHoverAttrs(m)}>
                 <div class="drawer-model-top">
                   <span class="n">${escapeHtml(m.model)}</span>
-                  <span class="v">${m.fmt} · ${m.share}% · ${m.avg_fmt || "—"} · 命中 ${m.cache_hit ?? 0}%</span>
+                  <span class="v">${m.fmt} · ${costLabel(m)} · ${m.share}% · ${m.avg_fmt || "—"} · 命中 ${m.cache_hit ?? 0}%</span>
                 </div>
                 <div class="drawer-model-bar"><i style="width:${Math.min(100, Math.max(m.share > 0 ? 2 : 0, m.share || 0))}%;background:${color}"></i></div>
               </div>`;
@@ -1542,13 +1636,14 @@
               return `
           <div class="turn-item">
             <div class="t-model">${escapeHtml(t.model)}</div>
-            <div class="t-tok">${formatTok(t.total)} · 命中 ${hit}%</div>
+            <div class="t-tok">${formatTok(t.total)} · 命中 ${hit}% · ${escapeHtml(t.priced ? t.cost_fmt : "—")}</div>
             <div class="t-bar" title="入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}">
               <i style="width:${pIn}%;background:var(--blue)"></i>
               <i style="width:${pOut}%;background:var(--violet)"></i>
               <i style="width:${pCache}%;background:var(--cyan)"></i>
             </div>
             <div class="t-io">入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}</div>
+            <div class="t-io t-speed">${formatTps(t.tps)} · 首字 ${formatMs(t.ttft_ms)} · 总耗时 ${formatMs(t.elapsed_ms)}</div>
             <div class="t-time">${escapeHtml(t.time_label)}</div>
           </div>`;
             })
@@ -1581,18 +1676,18 @@
       {
         lbl: "峰值日",
         val: ins.peak_day ? ins.peak_day.fmt : "—",
-        hint: ins.peak_day ? ins.peak_day.date : "该区间无消耗",
+        hint: ins.peak_day ? `${ins.peak_day.date} · ${costLabel({ cost_fmt: ins.peak_day.cost_fmt, cost: ins.peak_day.cost, priced_n: 1 })}` : "该区间无消耗",
       },
-      { lbl: "日均消耗", val: t.avg_daily_fmt || "—", hint: `${data.chart_days} 天平均` },
+      { lbl: "日均消耗", val: t.avg_daily_fmt || "—", hint: `${data.chart_days} 天平均 · 日均 ${money(data.chart_days ? t.cost / data.chart_days : 0)}` },
       {
         lbl: "最耗模型",
         val: ins.busiest_model?.model || "—",
-        hint: ins.busiest_model ? `${ins.busiest_model.fmt} · ${ins.busiest_model.share}%` : "—",
+        hint: ins.busiest_model ? `${ins.busiest_model.fmt} · ${costLabel(ins.busiest_model)}` : "—",
       },
       {
         lbl: "最耗项目",
         val: ins.busiest_project?.name || "—",
-        hint: ins.busiest_project ? `${ins.busiest_project.fmt} · ${ins.busiest_project.sessions} 会话` : "—",
+        hint: ins.busiest_project ? `${ins.busiest_project.fmt} · ${costLabel(ins.busiest_project)}` : "—",
       },
     ];
     el.innerHTML = cards
@@ -1605,6 +1700,119 @@
       </div>`
       )
       .join("");
+  }
+
+  // ── price editor ──────────────────────────────────────────
+  const priceState = { entries: [], currency: "CNY", available: [], unpriced: [], loaded: false };
+
+  function priceRowHtml(e, idx) {
+    const v = (x) => (x ? String(x) : "");
+    return `
+      <tr data-idx="${idx}">
+        <td><input class="price-input price-prov" list="price-providers" value="${escapeHtml(v(e.provider))}" placeholder="全部渠道" aria-label="渠道" /></td>
+        <td><input class="price-input price-model" list="price-models" value="${escapeHtml(v(e.model))}" placeholder="模型 ID" aria-label="模型" /></td>
+        <td><input class="price-input price-num price-in" type="number" min="0" step="0.01" value="${escapeHtml(v(e.input))}" placeholder="0" aria-label="输入单价" /></td>
+        <td><input class="price-input price-num price-out" type="number" min="0" step="0.01" value="${escapeHtml(v(e.output))}" placeholder="0" aria-label="输出单价" /></td>
+        <td><input class="price-input price-num price-cr" type="number" min="0" step="0.01" value="${escapeHtml(v(e.cache_read))}" placeholder="0" aria-label="缓存读单价" /></td>
+        <td><input class="price-input price-num price-cw" type="number" min="0" step="0.01" value="${escapeHtml(v(e.cache_write))}" placeholder="0" aria-label="缓存写单价" /></td>
+        <td><button type="button" class="price-del" aria-label="删除该行" title="删除">×</button></td>
+      </tr>`;
+  }
+
+  function renderPriceRows() {
+    const tbody = $("#price-tbody");
+    const empty = $("#price-empty");
+    if (!tbody) return;
+    tbody.innerHTML = priceState.entries.map(priceRowHtml).join("");
+    if (empty) empty.hidden = priceState.entries.length > 0;
+    tbody.querySelectorAll(".price-del").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const tr = e.target.closest("tr");
+        const idx = Number(tr?.dataset.idx);
+        priceState.entries.splice(idx, 1);
+        renderPriceRows();
+      });
+    });
+  }
+
+  function renderPriceDatalists() {
+    const provs = [...new Set(priceState.available.map((a) => a.provider).filter(Boolean))].sort();
+    const models = [...new Set(priceState.available.map((a) => a.model).filter(Boolean))].sort();
+    const pel = $("#price-providers");
+    const mel = $("#price-models");
+    if (pel) pel.innerHTML = provs.map((p) => `<option value="${escapeHtml(p)}"></option>`).join("");
+    if (mel) mel.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}"></option>`).join("");
+  }
+
+  function setPriceMsg(text, cls) {
+    const msg = $("#price-msg");
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.className = "settings-msg" + (cls ? " " + cls : "");
+  }
+
+  async function loadPrices() {
+    try {
+      const d = await fetchJSON("/api/prices");
+      if (!d.ok) throw new Error(d.error || "加载失败");
+      priceState.entries = (d.entries || []).map((e) => ({ ...e }));
+      priceState.currency = d.currency || "CNY";
+      priceState.available = d.available || [];
+      priceState.unpriced = d.unpriced || [];
+      priceState.loaded = true;
+      const cur = $("#price-currency");
+      if (cur && d.currency) {
+        if (![...cur.options].some((o) => o.value === d.currency)) {
+          cur.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(d.currency)}">${escapeHtml(d.currency)}</option>`);
+        }
+        cur.value = d.currency;
+      }
+      renderPriceDatalists();
+      renderPriceRows();
+      const hint = $("#price-unpriced-hint");
+      if (hint) hint.textContent = priceState.unpriced.length ? `本机还有 ${priceState.unpriced.length} 个模型未配价` : "";
+    } catch (err) {
+      setPriceMsg("价格加载失败：" + err.message, "err");
+    }
+  }
+
+  function collectPriceEntries() {
+    const tbody = $("#price-tbody");
+    if (!tbody) return [];
+    return [...tbody.querySelectorAll("tr")].map((tr) => ({
+      provider: tr.querySelector(".price-prov")?.value.trim() || "",
+      model: tr.querySelector(".price-model")?.value.trim() || "",
+      input: Number(tr.querySelector(".price-in")?.value) || 0,
+      output: Number(tr.querySelector(".price-out")?.value) || 0,
+      cache_read: Number(tr.querySelector(".price-cr")?.value) || 0,
+      cache_write: Number(tr.querySelector(".price-cw")?.value) || 0,
+    }));
+  }
+
+  async function savePrices() {
+    const btn = $("#price-save");
+    const entries = collectPriceEntries().filter((e) => e.model);
+    const skipped = collectPriceEntries().length - entries.length;
+    if (btn) btn.disabled = true;
+    setPriceMsg("保存中…");
+    try {
+      const res = await fetch("/api/prices", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currency: $("#price-currency")?.value || "CNY", entries }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "保存失败");
+      setPriceMsg(`已保存 ${data.saved} 条价目${skipped > 0 ? `（${skipped} 行缺模型 ID 已跳过）` : ""}`, "ok");
+      priceState.loaded = false;
+      await loadOverview();
+      await loadPrices();
+    } catch (err) {
+      setPriceMsg("保存失败：" + err.message, "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   // ── range / refresh ───────────────────────────────────────
@@ -1768,6 +1976,8 @@
       const card = $("#password-card");
       if (card) card.hidden = true;
       syncSettingsControls();
+      setPriceMsg("");
+      loadPrices();
     };
     const closeSettings = () => {
       if (!settingsModal || !settingsBackdrop) return;
@@ -1791,6 +2001,33 @@
     });
     syncSettingsControls();
     setRefreshInterval(state.refreshSec); // 同步页脚/标题文案
+
+    $("#price-save")?.addEventListener("click", savePrices);
+
+    $("#price-currency")?.addEventListener("change", () => {
+      setPriceMsg("币种改动需点「保存价格」后生效", "");
+    });
+
+    $("#price-add-row")?.addEventListener("click", () => {
+      priceState.entries.push({ provider: "", model: "", input: 0, output: 0, cache_read: 0, cache_write: 0 });
+      renderPriceRows();
+      const rows = $$("#price-tbody tr");
+      rows[rows.length - 1]?.querySelector(".price-model")?.focus();
+    });
+
+    $("#price-add-unpriced")?.addEventListener("click", () => {
+      const have = new Set(priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`));
+      let added = 0;
+      for (const a of priceState.unpriced) {
+        const key = `${(a.provider || "").toLowerCase()}::${a.model.toLowerCase()}`;
+        if (have.has(key)) continue;
+        have.add(key);
+        priceState.entries.push({ provider: a.provider, model: a.model, input: 0, output: 0, cache_read: 0, cache_write: 0 });
+        added += 1;
+      }
+      renderPriceRows();
+      setPriceMsg(added ? `已补 ${added} 行，填好单价后点「保存价格」` : "没有需要补齐的模型", added ? "" : "");
+    });
 
     $("#password-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
