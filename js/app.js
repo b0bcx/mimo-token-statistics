@@ -1874,6 +1874,30 @@
     box.innerHTML = priceState.profiles.length
       ? priceState.profiles.map(profileHtml).join("")
       : `<p class="price-hint">还没谷时字典。需要夜间/周末折扣时点「添加谷时字典」，再在价目行的「谷时」列选用。</p>`;
+    bindProfileInputs(box);
+  }
+
+  // 时段/折扣都是「默认值 + 整段重填」的短字段，聚焦全选比让光标停在默认值前面更好用；
+  // 价格框是逐位录入的真实数据，就不做全选，免得点进去微调时把原值覆盖掉。
+  function bindProfileInputs(box) {
+    box.querySelectorAll(".pp-time").forEach((inp) => {
+      inp.addEventListener("focus", () => inp.select());
+      inp.addEventListener("input", (ev) => {
+        if (ev.isComposing) return;
+        const half = toHalfWidth(inp.value).replace(/[^\d:]/g, "");
+        // 只保留第一个冒号
+        const i = half.indexOf(":");
+        const clean = i >= 0 ? half.slice(0, i + 1) + half.slice(i + 1).replace(/:/g, "") : half;
+        if (clean !== inp.value) inp.value = clean;
+      });
+    });
+    box.querySelectorAll(".pp-mult").forEach((inp) => {
+      inp.addEventListener("focus", () => inp.select());
+      inp.addEventListener("input", (ev) => {
+        if (!ev.isComposing) sanitizeNum(inp);
+      });
+      inp.addEventListener("compositionend", () => sanitizeNum(inp));
+    });
   }
 
   function renderPriceRows() {
@@ -1919,13 +1943,19 @@
         void idx;
       });
     });
-    // 数字只允许数字和一个小数点，杜绝其它字符；聚焦时全选，方便直接覆盖
+    // 数字框：只保留半角数字和一个小数点。中文输入法全角状态下打出的是 ０-９（U+FF10~FF19），
+    // 用 /\d/ 过滤会把它们全吃掉、看起来像「填不进去」，所以先转半角再过滤。
     tbody.querySelectorAll(".price-num").forEach((inp) => {
-      inp.addEventListener("focus", () => inp.select());
-      inp.addEventListener("input", () => {
-        let v = inp.value.replace(/[^\d.]/g, "");
-        const i = v.indexOf(".");
-        if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, "");
+      inp.addEventListener("input", (ev) => {
+        // 输入法组合期间改写 value 会打断组合，等 compositionend 再规整
+        if (!ev.isComposing) sanitizeNum(inp);
+      });
+      inp.addEventListener("compositionend", () => sanitizeNum(inp));
+      inp.addEventListener("blur", () => {
+        let v = sanitizeNum(inp);
+        if (v === ".") v = "";
+        else if (v.startsWith(".")) v = `0${v}`;
+        v = v.replace(/\.$/, "");
         if (v !== inp.value) inp.value = v;
       });
     });
@@ -1959,8 +1989,26 @@
     });
   }
 
+  // 中文输入法全角状态下打出的是 ０-９、．、：，直接按半角规则过滤会把它们全吃掉
+  function toHalfWidth(s) {
+    return String(s ?? "")
+      .replace(/[\uFF10-\uFF19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+      .replace(/[\uFF0E\u3002]/g, ".")
+      .replace(/[\uFF1A]/g, ":")
+      .replace(/[\uFF0C\u3001,]/g, "");
+  }
+
+  // 只保留数字与一个小数点；返回规整后的值
+  function sanitizeNum(inp) {
+    const raw = toHalfWidth(inp.value).replace(/[^\d.]/g, "");
+    const i = raw.indexOf(".");
+    const clean = i >= 0 ? raw.slice(0, i + 1) + raw.slice(i + 1).replace(/\./g, "") : raw;
+    if (clean !== inp.value) inp.value = clean;
+    return clean;
+  }
+
   function normTime(v) {
-    const s = String(v || "").trim();
+    const s = toHalfWidth(v).trim();
     if (!s) return "";
     const m = s.match(/^(\d{1,2}):(\d{1,2})$/);
     if (m) {
@@ -1984,7 +2032,7 @@
   }
 
   function normMultiplier(v) {
-    const s = String(v || "").trim().replace(/折$/, "");
+    const s = toHalfWidth(v).trim().replace(/折$/, "");
     const n = Number(s);
     if (!isFinite(n) || n <= 0) return 0;
     if (n > 1 && n <= 10) return Math.round((n / 10) * 10000) / 10000; // 5 → 0.5（按「折」理解）
