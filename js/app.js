@@ -971,10 +971,6 @@
     const cr = picked.reduce((a, x) => a + (x.cache_read || 0), 0);
     const cw = picked.reduce((a, x) => a + (x.cache_write || 0), 0);
     const cost = picked.reduce((a, x) => a + (x.cost || 0), 0);
-    // 速度按 token 加权合并；中位数首字无法跨小时合并，多选时不展示
-    const spdOut = picked.reduce((a, x) => a + (x.speed_out || 0), 0);
-    const spdMs = picked.reduce((a, x) => a + (x.speed_ms || 0), 0);
-    const mergedTps = spdMs > 0 ? round1(spdOut / (spdMs / 1000)) : null;
     const modelMap = new Map();
     picked.forEach((x) => {
       (x.stacks || []).forEach((s) => {
@@ -1019,7 +1015,8 @@
         cost_fmt: money(cost),
         cache_hit: cr + cw + input > 0 ? Math.round((cr / (cr + cw + input)) * 100) : 0,
         avg_fmt: formatTok(turns ? tokens / turns : 0),
-        tps: mergedTps,
+        // 速度/首字都是逐请求中位数，跨小时无法合并，多选时不展示
+        tps: null,
         ttft_ms: null,
         stacks: models,
       },

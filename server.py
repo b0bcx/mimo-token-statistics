@@ -538,6 +538,7 @@ def bump_mstat(st: Dict[str, Any], it: Dict[str, Any], t: int) -> None:
 SPEED_MAX_ELAPSED_MS = 300_000  # 超过 5 分钟视为挂起或中断，不采样
 SPEED_MIN_DECODE_MS = 200  # 解码窗口过短的请求噪声太大
 SPEED_MAX_TTFT_MS = 60_000
+SPEED_MIN_TPS = 5  # 低于这个值几乎都是本地挂起/睡眠/断流，不是真的在生成
 
 
 def first_part_times(
@@ -592,14 +593,15 @@ def fill_speed(it: Dict[str, Any], first_part: Optional[int]) -> None:
     decode = elapsed - ttft
     it["decode_ms"] = decode
     if decode >= SPEED_MIN_DECODE_MS:
-        it["tps"] = outp / (decode / 1000.0)
+        tps = outp / (decode / 1000.0)
+        # 低于阈值的多半是本地挂起/睡眠，计入会把聚合值拖垮
+        it["tps"] = tps if tps >= SPEED_MIN_TPS else None
 
 
 def bump_speed(st: Dict[str, Any], it: Dict[str, Any]) -> None:
+    # 速度取逐请求中位数：少数挂起样本按 token 加权会把整体均值拖低一倍（实测 72 vs 132 tok/s）
     if it.get("tps") is not None:
-        st["spd_out"] = st.get("spd_out", 0) + it["output"] + it["reasoning"]
-        st["spd_ms"] = st.get("spd_ms", 0) + it["decode_ms"]
-        st["spd_n"] = st.get("spd_n", 0) + 1
+        st.setdefault("tps_vals", []).append(it["tps"])
     if it.get("ttft_ms") is not None:
         st.setdefault("ttft_vals", []).append(it["ttft_ms"])
 
@@ -614,13 +616,14 @@ def _median(vals: List[float]) -> Optional[float]:
 
 
 def pack_speed(st: Dict[str, Any]) -> Dict[str, Any]:
-    ms = st.get("spd_ms", 0) or 0
     vals = st.get("ttft_vals") or []
-    med = _median(vals)
+    tps_vals = st.get("tps_vals") or []
+    med_ttft = _median(vals)
+    med_tps = _median(tps_vals)
     return {
-        "tps": round(st.get("spd_out", 0) / (ms / 1000.0), 1) if ms > 0 else None,
-        "speed_n": st.get("spd_n", 0) or 0,
-        "ttft_ms": round(med) if med is not None else None,
+        "tps": round(med_tps, 1) if med_tps is not None else None,
+        "speed_n": len(tps_vals),
+        "ttft_ms": round(med_ttft) if med_ttft is not None else None,
         "ttft_n": len(vals),
     }
 
@@ -1282,8 +1285,6 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "avg_fmt": format_token_lx(hour_tokens[h] / hour_turns[h]) if hour_turns[h] else "0",
                 "stacks": stacks,
                 **pack_speed(hour_spd[h]),
-                "speed_out": hour_spd[h].get("spd_out", 0),
-                "speed_ms": hour_spd[h].get("spd_ms", 0),
             }
         )
 
@@ -1645,8 +1646,6 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
             "stacks": stacks,
             **_hour_io(hm),
             **pack_speed(hour_spd[h]),
-            "speed_out": hour_spd[h].get("spd_out", 0),
-            "speed_ms": hour_spd[h].get("spd_ms", 0),
         })
 
     result = {
@@ -2001,8 +2000,6 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
             "stacks": stacks,
             **_hour_io(hm),
             **pack_speed(hour_spd[h]),
-            "speed_out": hour_spd[h].get("spd_out", 0),
-            "speed_ms": hour_spd[h].get("spd_ms", 0),
         })
 
     result = {
