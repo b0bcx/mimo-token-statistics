@@ -165,7 +165,7 @@
   function formatTps(v) {
     const n = Number(v);
     if (!n) return "—";
-    return `${round1(n)} tok/s`;
+    return `${round1(n)} t/s`;
   }
 
   // 一条价目都没匹配上时显示「—」，避免把未配价读成免费
@@ -534,7 +534,7 @@
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
           <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(d.cost_fmt || money(d.cost))}</strong></div>
-          <div class="tt-row"><span>生成速度</span><strong>${formatTps(d.tps)}</strong></div>
+          <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(d.tps)}</strong></div>
           <div class="tt-row"><span>首 token</span><strong>${formatMs(d.ttft_ms)}</strong></div>
           <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
           <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(d.input)} / ${formatTok(d.output)} / ${formatTok(d.cache)}</strong></div>
@@ -646,7 +646,7 @@
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${escapeHtml(payload.fmt || formatTok(payload.tokens))}</span><span class="ss-x">${exact(payload.tokens)}</span></div>
           <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(payload.cost_fmt || money(payload.cost))}</span></div>
-          <div class="ss-item"><span class="ss-l">生成速度</span><span class="ss-v">${formatTps(payload.tps)}</span></div>
+          <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(payload.tps)}</span></div>
           <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(payload.ttft_ms)}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(payload.turns)}</span></div>
           <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
@@ -883,7 +883,7 @@
         <div class="tt-title">${String(h).padStart(2, "0")}:00</div>
         <div class="tt-row"><span>消耗</span><strong>${formatTok(item.tokens)}（${exact(item.tokens)}）</strong></div>
         <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(item.cost_fmt || money(item.cost))}</strong></div>
-        <div class="tt-row"><span>生成速度</span><strong>${formatTps(item.tps)}</strong></div>
+        <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(item.tps)}</strong></div>
         <div class="tt-row"><span>首 token</span><strong>${formatMs(item.ttft_ms)}</strong></div>
         <div class="tt-row"><span>请求 / 次均</span><strong>${exact(item.turns)} 次/${item.avg_fmt || formatTok(item.turns ? item.tokens / item.turns : 0)}</strong></div>
         <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(tin)} / ${formatTok(tout)} / ${formatTok(tcache)}</strong></div>
@@ -1124,7 +1124,7 @@
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${formatTok(h.tokens)}</span><span class="ss-x">${exact(h.tokens)}</span></div>
           <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(h.cost_fmt || money(h.cost))}</span></div>
-          <div class="ss-item"><span class="ss-l">生成速度</span><span class="ss-v">${formatTps(h.tps)}</span></div>
+          <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(h.tps)}</span></div>
           <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(h.ttft_ms)}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(h.turns)}</span></div>
           <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
@@ -1283,7 +1283,7 @@
         <div class="rank-detail-grid">
           <div class="mini-row"><span class="n">请求 / 次均</span><span class="v">${exact(turns)} 次/${m.avg_fmt || formatTok(turns ? m.tokens / turns : 0)}</span></div>
           <div class="mini-row"><span class="n">预估费用</span><span class="v">${escapeHtml(costLabel(m))}${m.priced_n && m.turns ? ` · 次均 ${money((m.cost || 0) / m.turns)}` : ""}</span></div>
-          <div class="mini-row"><span class="n">生成速度</span><span class="v">${formatTps(m.tps)}${m.speed_n ? ` · ${exact(m.speed_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(m.tps)}${m.speed_n ? ` · ${exact(m.speed_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(m.ttft_ms)}${m.ttft_n ? ` · ${exact(m.ttft_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">入/出/缓存</span><span class="v">${formatTok(m.input)} / ${formatTok(m.output)} / ${formatTok(m.cache)}</span></div>
           <div class="mini-row"><span class="n">会话</span><span class="v">${m.sessions || 0}</span></div>
@@ -1347,7 +1347,7 @@
         </div>
         <div class="rank-detail-grid">
           <div class="mini-row"><span class="n">费用 / 次均</span><span class="v">${escapeHtml(costLabel(p))}${p.priced_n && p.turns ? ` · ${money((p.cost || 0) / p.turns)}` : ""}</span></div>
-          <div class="mini-row"><span class="n">生成速度</span><span class="v">${formatTps(p.tps)}${p.speed_n ? ` · ${exact(p.speed_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(p.tps)}${p.speed_n ? ` · ${exact(p.speed_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(p.ttft_ms)}</span></div>
           <div class="mini-row"><span class="n">命中率</span><span class="v">${p.cache_hit}%</span></div>
         </div>

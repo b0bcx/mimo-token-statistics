@@ -100,8 +100,8 @@
           <div class="kpi-value" id="kpi-cache">—</div>
           <div class="kpi-meta" id="kpi-cache-meta">—</div>
         </article>
-        <article class="kpi-card">
-          <div class="kpi-label">生成速度</div>
+        <article class="kpi-card" title="客户端观测的预估生成速度（t/s）：横向比较模型可靠，绝对值有偏差，详见设置里的数据说明">
+          <div class="kpi-label">预估生成速度</div>
           <div class="kpi-value" id="kpi-speed">—</div>
           <div class="kpi-meta" id="kpi-speed-meta">—</div>
         </article>
@@ -503,7 +503,8 @@
           <li>不同入口的模型 ID 会按数据源原样并列展示，不自动合并。</li>
           <li>总消耗 = input + output + reasoning + cache.read + cache.write（存在 <code>tokens.total</code> 时优先使用）。</li>
           <li>预估费用 = 各 token 项 × 你在「模型价格」里填的单价，属于<strong>估算</strong>，不是账单；未配置价格的模型按 0 计。</li>
-          <li>生成速度 = (output + reasoning) ÷ 实际解码耗时（已剔除首 token 等待）；首字延迟 = 请求发出到首个流式片段落库；两者都只统计有完整时间戳的请求，挂起或中断的请求不计入。</li>
+          <li><strong>预估生成速度（t/s）</strong> = (output + reasoning) ÷ 解码耗时（已剔除首 token 等待与预填充）；首字延迟 = 请求发出到首个流式片段落库。两者都取<strong>逐请求中位数</strong>，只统计有完整时间戳、总耗时 5 分钟内的请求，并剔除低于 5 t/s 的样本（多为休眠、断流，不是真的在生成），所以采样数会小于请求数。</li>
+          <li>速度类指标是<strong>客户端观测值，绝对值有偏差、偏乐观</strong>：解码窗口内仍含每段数据的下行与本地处理，且已排除首字等待和预填充，因此不能与厂商宣传值直接对比；同时<strong>在同一台机器、同一采集方式下做模型 / 项目之间的横向比较是可靠的</strong>。峰值与瞬时速度无法得到（数据库没有逐 chunk 时间戳）。</li>
         </ul>
       </div>
     </div>
