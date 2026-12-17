@@ -51,6 +51,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
+VERSION = "1.1.0"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -1341,6 +1342,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
 
     result = {
         "ok": True,
+        "version": VERSION,
         "range": range_key or "7",
         "range_label": range_label(range_key),
         "generated_at": int(time.time() * 1000),
@@ -2152,6 +2154,7 @@ def prices_payload() -> Dict[str, Any]:
 
     return {
         "ok": True,
+        "version": VERSION,
         "currency": st["currency"],
         "symbol": st["symbol"],
         "unit": PRICE_UNIT,
@@ -2250,6 +2253,7 @@ def health_status() -> Dict[str, Any]:
             err = str(e)
     return {
         "ok": exists and err is None,
+        "version": VERSION,
         "db_path": str(MIMO_DB_PATH),
         "db_exists": exists,
         "db_size": size,

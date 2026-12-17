@@ -129,6 +129,8 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
+  const APP_VERSION = "1.1.0"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+
   function formatTok(n) {
     n = Number(n) || 0;
     if (!n) return "0";
@@ -278,7 +280,16 @@
       if (data.ok) {
         state.sessions = data.by_session || [];
         renderAll(data);
-        hideBanner();
+        // 页面从磁盘读、服务端代码要重启才更新：版本不一致时新配置会保存后丢失
+        const stale = data.version && data.version !== APP_VERSION;
+        if (stale) {
+          showBanner(
+            `统计服务运行的是 v${data.version}，页面是 v${APP_VERSION}。请重启统计服务（关闭命令行窗口后重新运行「启动统计服务.bat」），否则价格表、谷时字典等新配置保存后会丢失。`,
+            true
+          );
+        } else {
+          hideBanner();
+        }
       } else {
         showBanner(data.error || "加载失败", true);
       }
@@ -1352,6 +1363,7 @@
           <div class="mini-row"><span class="n">命中率</span><span class="v">${p.cache_hit}%</span></div>
         </div>
         <div class="rank-detail-title">模型分布</div>
+        <div class="rank-detail-grid">
         ${
           models.length
             ? models
@@ -2074,6 +2086,10 @@
     try {
       const d = await fetchJSON("/api/prices");
       if (!d.ok) throw new Error(d.error || "加载失败");
+      // 旧版服务进程不认识 off_peak_profiles，保存会把字典丢掉，这里直接说明白
+      if (!Array.isArray(d.off_peak_profiles)) {
+        setPriceMsg("统计服务还是旧版本（不返回谷时字典），保存会丢配置，请重启统计服务后再保存", "err");
+      }
       const interrupted = priceState.dirty;
       priceState.entries = (d.entries || []).map((e) => ({ ...e }));
       priceState.profiles = (d.off_peak_profiles || []).map((p) => ({ ...p, rules: (p.rules || []).map((r) => ({ ...r })) }));
@@ -2331,6 +2347,7 @@
       if (card) card.hidden = true;
       syncSettingsControls();
       setPriceMsg("");
+      priceState.dirty = false;
       // 首次打开要等服务端算完可用模型列表，先给个占位，别让用户对着空表格点
       if (!priceState.loaded) {
         const tbody = $("#price-tbody");
@@ -2345,6 +2362,8 @@
       settingsModal.classList.remove("open");
       settingsModal.setAttribute("aria-hidden", "true");
       settingsBackdrop.hidden = true;
+      // 关掉面板视为放弃未保存的编辑，下次打开重新从服务端加载
+      priceState.dirty = false;
     };
 
     $("#btn-settings")?.addEventListener("click", openSettings);
