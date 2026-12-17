@@ -1811,27 +1811,31 @@
     );
     return `
       <tr data-idx="${idx}">
-        <td class="price-cell">
-          ${optionsHtml(
-            "price-prov-sel",
-            knownProviders(),
-            provCustom ? CUSTOM_OPT : provSel,
-            (p) => {
-              const n = providerTurns(p);
-              return n ? `${providerLabel(p)} · ${formatTok(n)} 次` : providerLabel(p);
-            },
-            "全部渠道（通用）"
-          )}
-          <input class="price-input price-prov" value="${escapeHtml(provCustom ? provSel : "")}" placeholder="渠道 ID" aria-label="渠道 ID" ${provCustom ? "" : "hidden"} />
+        <td>
+          <div class="price-cell">
+            ${optionsHtml(
+              "price-prov-sel",
+              knownProviders(),
+              provCustom ? CUSTOM_OPT : provSel,
+              (p) => {
+                const n = providerTurns(p);
+                return n ? `${providerLabel(p)} · ${formatTok(n)} 次` : providerLabel(p);
+              },
+              "全部渠道（通用）"
+            )}
+            <input class="price-input price-prov" value="${escapeHtml(provCustom ? provSel : "")}" placeholder="渠道 ID" aria-label="渠道 ID" ${provCustom ? "" : "hidden"} />
+          </div>
         </td>
-        <td class="price-cell">
-          ${optionsHtml("price-model-sel", knownModels(), modelCustom ? CUSTOM_OPT : e.model || "", (m) => m, "选择模型")}
-          <input class="price-input price-model" value="${escapeHtml(modelCustom ? e.model : "")}" placeholder="模型 ID" aria-label="模型 ID" ${modelCustom ? "" : "hidden"} />
+        <td>
+          <div class="price-cell">
+            ${optionsHtml("price-model-sel", knownModels(), modelCustom ? CUSTOM_OPT : e.model || "", (m) => m, "选择模型")}
+            <input class="price-input price-model" value="${escapeHtml(modelCustom ? e.model : "")}" placeholder="模型 ID" aria-label="模型 ID" ${modelCustom ? "" : "hidden"} />
+          </div>
         </td>
-        <td><input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入单价" /></td>
+        <td><input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入（未命中缓存）单价" /></td>
+        <td><input class="price-input price-num price-cr" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_read))}" placeholder="0" aria-label="输入（命中缓存）单价" /></td>
         <td><input class="price-input price-num price-out" type="text" inputmode="decimal" value="${escapeHtml(num(e.output))}" placeholder="0" aria-label="输出单价" /></td>
-        <td><input class="price-input price-num price-cr" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_read))}" placeholder="0" aria-label="缓存读单价" /></td>
-        <td><input class="price-input price-num price-cw" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_write))}" placeholder="0" aria-label="缓存写单价" /></td>
+        <td><input class="price-input price-num price-cw" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_write))}" placeholder="0" aria-label="缓存写入单价" /></td>
         <td><select class="price-input price-offpeak">${offOpts.join("")}</select></td>
         <td><button type="button" class="price-del" aria-label="删除该行" title="删除">×</button></td>
       </tr>`;

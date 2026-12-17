@@ -436,10 +436,10 @@
               <tr>
                 <th>渠道</th>
                 <th>模型</th>
-                <th>输入</th>
-                <th>输出</th>
-                <th>缓存读</th>
-                <th>缓存写</th>
+                <th class="ph" title="未命中缓存的输入 tokens 单价"><span>输入</span><em>未命中缓存</em></th>
+                <th class="ph" title="命中缓存的输入 tokens 单价（tokens.cache.read）"><span>输入</span><em>命中缓存</em></th>
+                <th class="ph" title="输出 tokens 单价，reasoning（思考）按同价计"><span>输出</span><em>含 reasoning</em></th>
+                <th class="ph" title="写入缓存的 tokens 单价；MiMo 不单独收费，多数情况留空即可"><span>缓存写入</span><em>多为 0</em></th>
                 <th>谷时</th>
                 <th aria-label="操作"></th>
               </tr>
@@ -451,8 +451,8 @@
         <div class="settings-msg" id="price-msg" role="status" aria-live="polite"></div>
         <div class="settings-actions">
           <p class="settings-hint">
-            输出单价一并用于 reasoning tokens。「谷时」字典的时段填 <code>00:30</code> 这种格式，也可直接写 <code>0030</code>；
-            折扣填 <code>0.5</code> 或 <code>5</code> 都表示五折，<code>00:00–24:00</code> 表示全天，跨零点（如 <code>23:00–01:00</code>）也支持。
+            按官方口径填：「输入（未命中缓存）」对应 <code>tokens.input</code>，「输入（命中缓存）」对应 <code>tokens.cache.read</code>，输出单价一并用于 reasoning tokens。
+            <br />「谷时」字典的时段填 <code>00:30</code> 这种格式，也可直接写 <code>0030</code>；折扣填 <code>0.5</code> 或 <code>5</code> 都表示五折，<code>00:00–24:00</code> 表示全天，跨零点（如 <code>23:00–01:00</code>）也支持。
           </p>
           <button type="button" class="btn primary" id="price-save">保存价格</button>
         </div>

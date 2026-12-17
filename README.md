@@ -93,7 +93,7 @@ Windows 可双击 `启动统计服务.bat`；结束时可用 `停止统计服务
 - **总消耗** = `input + output + reasoning + cache.read + cache.write`  
   （消息中存在 `tokens.total` 时优先使用该字段）
 - **命中率** = `cache.read / (cache.read + cache.write + input)`
-- **预估费用** = `input × 输入价 + (output + reasoning) × 输出价 + cache.read × 缓存读价 + cache.write × 缓存写价`，单价按每 100 万 tokens 计，`reasoning` 与 `output` 同价（主流厂商口径）。价格来自设置里的价格表（存在 `prices.json`），**属于估算，不是账单**；没有配价的模型不计费，界面显示 `—`
+- **预估费用** = `输入（未命中缓存）× 输入价 + 输入（命中缓存）× 缓存读价 + (output + reasoning) × 输出价 + cache.write × 缓存写入价`，单价按每 100 万 tokens 计。字段口径与官方价目一致：`tokens.input` 是未命中缓存的输入，`tokens.cache.read` 是命中缓存的输入，`reasoning` 与 `output` 同价。价格来自设置里的价格表（存在 `prices.json`），**属于估算，不是账单**；没有配价的模型不计费，界面显示 `—`
 - **谷时折扣**：价目可选用一个「谷时字典」，命中时段规则时该条请求的单价按折扣系数折算。规则按请求发生的本地时间判定，可选每天 / 工作日（周一~周五）/ 周末，`00:00–24:00` 表示全天，`23:00–01:00` 表示跨零点；同一字典内按顺序取第一条命中的规则
 - **生成速度** = `(output + reasoning) ÷ 解码耗时`，解码耗时 = 消息完成时间 − 首个流式片段落库时间，即已剔除首 token 等待与预填充
 - **首 token 延迟** = 消息创建时间 → 首个 `part` 落库时间；对推理模型这通常是首个推理 token 的时间

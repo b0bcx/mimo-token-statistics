@@ -213,7 +213,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 
 /* ── Settings modal ─────────────────────────────────────── */
 .settings-modal {
-  width: min(640px, calc(100vw - 16px));
+  width: min(700px, calc(100vw - 16px));
 }
 .settings-modal .modal-body.settings-body {
   gap: 12px;
@@ -2401,7 +2401,8 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 }
 .price-hint strong { color: var(--text-2); font-weight: 600; }
 
-/* 渠道 / 模型：下拉优先，选「自定义」才出现输入框 */
+/* 渠道 / 模型：下拉优先，选「自定义」才出现输入框。
+   注意必须包一层 div —— 把 td 本身设成 flex 会让它脱离表格布局，整行错位 */
 .price-cell { display: flex; flex-direction: column; gap: 4px; }
 .price-cell .price-input { min-width: 0; }
 select.price-input {
@@ -2494,9 +2495,20 @@ select.price-input {
   border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
+/* 价格列用两行表头，和官方价目「输入（命中/未命中缓存）、输出」的口径对齐 */
+.price-table th.ph { line-height: 1.25; padding-top: 5px; padding-bottom: 5px; }
+.price-table th.ph span { display: block; color: var(--text-2); }
+.price-table th.ph em {
+  display: block;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-3);
+}
 .price-table td {
   padding: 4px 6px;
   border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
 }
 .price-table tr:last-child td { border-bottom: none; }
 .price-input {
@@ -2518,16 +2530,26 @@ select.price-input {
 }
 .price-num {
   text-align: right;
-  width: 58px;
+  width: 48px;
   font-variant-numeric: tabular-nums;
 }
-/* 下拉按内容撑开，字典名长也不会被截断；表格横向滚动 */
-.price-offpeak { width: auto; min-width: 112px; }
+/* 下拉按内容撑开，字典名长也不会被截断；表格横向滚动时删除列吸附在右侧 */
+.price-offpeak { width: auto; min-width: 92px; max-width: 104px; }
+.price-table th:last-child,
+.price-table td:last-child {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  z-index: 2;
+}
+.price-table thead th:last-child {
+  background: var(--surface-2);
+  z-index: 3;
+}
 .price-model { min-width: 130px; }
 .price-prov { min-width: 92px; }
-td.price-cell .price-prov-sel,
-td.price-cell .price-model-sel { width: auto; min-width: 104px; max-width: 150px; }
-.price-offpeak { max-width: 136px; }
+.price-cell .price-prov-sel,
+.price-cell .price-model-sel { width: auto; min-width: 96px; max-width: 124px; }
 .price-del {
   width: 24px;
   height: 24px;
@@ -2560,8 +2582,8 @@ td.price-cell .price-model-sel { width: auto; min-width: 104px; max-width: 150px
   .price-model { min-width: 108px; }
   .price-num { width: 58px; }
   .price-prov { min-width: 70px; }
-  td.price-cell .price-prov-sel,
-  td.price-cell .price-model-sel { min-width: 96px; }
+  .price-cell .price-prov-sel,
+  .price-cell .price-model-sel { min-width: 96px; }
   .pp-rule { flex-wrap: wrap; }
 }
 
