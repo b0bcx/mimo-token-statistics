@@ -1884,8 +1884,8 @@
             <input class="price-input price-model" value="${escapeHtml(modelCustom ? e.model : "")}" placeholder="模型 ID" aria-label="模型 ID" ${modelCustom ? "" : "hidden"} />
           </div>
         </td>
-        <td><input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入（未命中缓存）单价" /></td>
         <td><input class="price-input price-num price-cr" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_read))}" placeholder="0" aria-label="输入（命中缓存）单价" /></td>
+        <td><input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入（未命中缓存）单价" /></td>
         <td><input class="price-input price-num price-out" type="text" inputmode="decimal" value="${escapeHtml(num(e.output))}" placeholder="0" aria-label="输出单价" /></td>
         <td><input class="price-input price-num price-cw" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_write))}" placeholder="0" aria-label="缓存写入单价" /></td>
         <td><select class="price-input price-offpeak">${offOpts.join("")}</select></td>
