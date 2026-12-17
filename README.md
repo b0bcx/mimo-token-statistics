@@ -12,7 +12,7 @@
 
 ## v1.1.0 更新亮点
 
-这一版从「用了多少 token」扩到「大概花了多少钱、跑得多快」。
+这一版从「用了多少 token」扩到「大概花了多少钱、跑得多快」。完整条目见 [Releases](https://github.com/b0bcx/mimo-token-statistics/releases)。
 
 ### 预估费用
 
@@ -239,13 +239,9 @@ Windows 可双击 `启动统计服务.bat`；结束时可用 `停止统计服务
 **自动刷新会不会很耗性能？**  
 基本不耗。默认每 15 秒请求一次本机聚合接口，服务端有约 180 秒缓存，通常只是读缓存 JSON，不会每次重扫数据库；页面切到后台会自动暂停轮询。若仍想省电，可点「在线」暂停，或只按 `R` 手动刷新。
 
-## 更新日志
+## 更新记录
 
-| 版本 | 重点 | 详情 |
-|------|------|------|
-| **v1.1.0** | 预估费用、预估生成速度、首 token 时间、谷时字典（含 MiMo / DeepSeek 官方预设） | [RELEASE_NOTES_v1.1.0.md](./RELEASE_NOTES_v1.1.0.md) |
-| v1.0.1 | 设置项持久化、移动端打磨、会话抽屉交互 | [RELEASE_NOTES_v1.0.1.md](./RELEASE_NOTES_v1.0.1.md) |
-| v1.0.0 | 首个版本：热力图 / 时段活跃 / 排行 / 会话 / 洞察 / CSV | [RELEASE_NOTES_v1.0.0.md](./RELEASE_NOTES_v1.0.0.md) |
+各版本的完整条目（新增 / 修正 / 注意事项）见 [Releases](https://github.com/b0bcx/mimo-token-statistics/releases) 与仓库里的 `RELEASE_NOTES_v*.md`。本 README 只保留最新版本的亮点。
 
 ## License
 
