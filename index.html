@@ -414,14 +414,21 @@
               <option value="USD">USD $</option>
               <option value="EUR">EUR €</option>
               <option value="JPY">JPY JP¥</option>
-              <option value="HKD">HKD HK$</option>
+              <option value="HKD">HK$ HK$</option>
             </select>
           </label>
           <div class="price-toolbar-actions">
             <button type="button" class="btn ghost" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里">补齐未配置</button>
-            <button type="button" class="btn ghost" id="price-add-row">添加一行</button>
+            <button type="button" class="btn ghost" id="price-add-row">添加价目</button>
+            <button type="button" class="btn ghost" id="price-add-profile">添加谷时字典</button>
           </div>
         </div>
+        <p class="price-hint">
+          同名模型在不同渠道价格可能不同；不确定选哪个就选「<strong>全部渠道</strong>」，它会同时匹配 mimo / xiaomi / mimo-desktop 等所有渠道。
+        </p>
+
+        <div class="price-profiles" id="price-profiles"></div>
+
         <div class="price-unpriced-hint" id="price-unpriced-hint"></div>
         <div class="price-table-wrap">
           <table class="price-table">
@@ -433,6 +440,7 @@
                 <th>输出</th>
                 <th>缓存读</th>
                 <th>缓存写</th>
+                <th>谷时</th>
                 <th aria-label="操作"></th>
               </tr>
             </thead>
@@ -442,11 +450,12 @@
         <div class="price-empty" id="price-empty" hidden>还没有价格。点「补齐未配置」按本机模型自动生成行。</div>
         <div class="settings-msg" id="price-msg" role="status" aria-live="polite"></div>
         <div class="settings-actions">
-          <p class="settings-hint">输出单价一并用于 reasoning tokens；渠道留空表示所有渠道通用。</p>
+          <p class="settings-hint">
+            输出单价一并用于 reasoning tokens。「谷时」字典的时段填 <code>00:30</code> 这种格式，也可直接写 <code>0030</code>；
+            折扣填 <code>0.5</code> 或 <code>5</code> 都表示五折，<code>00:00–24:00</code> 表示全天，跨零点（如 <code>23:00–01:00</code>）也支持。
+          </p>
           <button type="button" class="btn primary" id="price-save">保存价格</button>
         </div>
-        <datalist id="price-providers"></datalist>
-        <datalist id="price-models"></datalist>
       </div>
 
       <!-- 修改密码：默认隐藏，点状态条「修改密码」展开 -->

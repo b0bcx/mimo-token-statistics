@@ -213,7 +213,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 
 /* ── Settings modal ─────────────────────────────────────── */
 .settings-modal {
-  width: min(560px, calc(100vw - 16px));
+  width: min(640px, calc(100vw - 16px));
 }
 .settings-modal .modal-body.settings-body {
   gap: 12px;
@@ -2393,6 +2393,82 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   margin-bottom: 6px;
 }
 .price-unpriced-hint:empty { display: none; }
+.price-hint {
+  margin: -2px 0 10px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.price-hint strong { color: var(--text-2); font-weight: 600; }
+
+/* 渠道 / 模型：下拉优先，选「自定义」才出现输入框 */
+.price-cell { display: flex; flex-direction: column; gap: 4px; }
+.price-cell .price-input { min-width: 0; }
+select.price-input {
+  appearance: none;
+  padding-right: 18px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
+    linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
+  background-position: calc(100% - 11px) calc(50% - 2px), calc(100% - 7px) calc(50% - 2px);
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+/* 谷时字典 */
+.price-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.price-profiles:empty { display: none; }
+.price-profile {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 10px 10px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+.pp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.pp-head .pp-name { flex: 1; min-width: 0; font-weight: 600; }
+.pp-del,
+.pp-del-rule,
+.pp-add-rule {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.pp-del:hover,
+.pp-del-rule:hover { background: color-mix(in srgb, var(--danger, #ff7b72) 14%, transparent); color: var(--danger, #ff7b72); }
+.pp-add-rule { color: var(--accent); font-weight: 600; padding-left: 0; }
+.pp-add-rule:hover { text-decoration: underline; }
+.pp-rules { display: flex; flex-direction: column; gap: 5px; margin-bottom: 2px; }
+.pp-rule {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pp-rule .pp-days { width: 76px; }
+.pp-rule .pp-time { width: 62px; text-align: center; }
+.pp-rule .pp-mult { width: 56px; text-align: right; }
+.pp-dash { color: var(--text-3); }
+.pp-del-rule { padding: 2px 6px; font-size: 14px; line-height: 1; }
+.price-input.price-invalid {
+  border-color: var(--danger, #ff7b72);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger, #ff7b72) 16%, transparent);
+}
 .price-table-wrap {
   max-height: 260px;
   overflow: auto;
@@ -2442,11 +2518,16 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 }
 .price-num {
   text-align: right;
-  width: 72px;
+  width: 58px;
   font-variant-numeric: tabular-nums;
 }
+/* 下拉按内容撑开，字典名长也不会被截断；表格横向滚动 */
+.price-offpeak { width: auto; min-width: 112px; }
 .price-model { min-width: 130px; }
 .price-prov { min-width: 92px; }
+td.price-cell .price-prov-sel,
+td.price-cell .price-model-sel { width: auto; min-width: 104px; max-width: 150px; }
+.price-offpeak { max-width: 136px; }
 .price-del {
   width: 24px;
   height: 24px;
@@ -2479,6 +2560,9 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   .price-model { min-width: 108px; }
   .price-num { width: 58px; }
   .price-prov { min-width: 70px; }
+  td.price-cell .price-prov-sel,
+  td.price-cell .price-model-sel { min-width: 96px; }
+  .pp-rule { flex-wrap: wrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

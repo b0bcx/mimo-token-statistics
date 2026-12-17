@@ -116,7 +116,15 @@ _PRICE_STATE: Dict[str, Any] = {
     "symbol": "¥",
     "entries": [],
     "table": {},
+    "profiles": [],
+    "profile_map": {},
 }
+
+# 谷时价字典：每个字典是一组时段规则，价目行通过 off_peak 字段引用字典 id。
+# 规则 days: all | weekday（周一~周五）| weekend（周六周日）
+OFF_PEAK_DAYS = ("all", "weekday", "weekend")
+MAX_OFF_PEAK_PROFILES = 20
+MAX_OFF_PEAK_RULES = 12
 
 
 def _norm_price_key(s: Any) -> str:
@@ -137,7 +145,79 @@ def _clean_price(v: Any) -> float:
     return round(f, 6)
 
 
-def _normalize_entries(entries: Any) -> List[Dict[str, Any]]:
+def _parse_hhmm(v: Any) -> Optional[int]:
+    """'00:30' / '8:30' → 距零点分钟数；非法返回 None。"""
+    s = str(v or "").strip()
+    if not s:
+        return None
+    if ":" in s:
+        hh, _, mm = s.partition(":")
+    else:
+        hh, mm = s, "0"
+    try:
+        h, m = int(hh), int(mm)
+    except ValueError:
+        return None
+    if not (0 <= h <= 24) or not (0 <= m <= 59):
+        return None
+    total = h * 60 + m
+    if total > 24 * 60:
+        return None
+    return total
+
+
+def _fmt_hhmm(minutes: int) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _clean_multiplier(v: Any) -> float:
+    """折扣系数：0.5 = 五折。超出 (0, 1] 一律收敛到 1。"""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 1.0
+    if f != f or f <= 0 or f > 1:
+        return 1.0
+    return round(f, 4)
+
+
+def _normalize_profiles(raw: Any) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    if not isinstance(raw, list):
+        return out
+    seen_ids = set()
+    for p in raw[:MAX_OFF_PEAK_PROFILES]:
+        if not isinstance(p, dict):
+            continue
+        name = str(p.get("name") or "").strip()
+        pid = _norm_price_key(p.get("id") or name).replace(" ", "-")
+        if not pid or pid in seen_ids:
+            continue
+        seen_ids.add(pid)
+        rules: List[Dict[str, Any]] = []
+        for r in (p.get("rules") or [])[:MAX_OFF_PEAK_RULES]:
+            if not isinstance(r, dict):
+                continue
+            start = _parse_hhmm(r.get("start"))
+            end = _parse_hhmm(r.get("end"))
+            if start is None or end is None or start == end:
+                continue
+            days = str(r.get("days") or "all").strip().lower()
+            if days not in OFF_PEAK_DAYS:
+                days = "all"
+            rules.append(
+                {
+                    "start": _fmt_hhmm(start),
+                    "end": _fmt_hhmm(end),
+                    "multiplier": _clean_multiplier(r.get("multiplier")),
+                    "days": days,
+                }
+            )
+        out.append({"id": pid, "name": name or pid, "rules": rules})
+    return out
+
+
+def _normalize_entries(entries: Any, profile_ids: Optional[set] = None) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     if not isinstance(entries, list):
         return out
@@ -147,6 +227,9 @@ def _normalize_entries(entries: Any) -> List[Dict[str, Any]]:
         model = str(e.get("model") or "").strip()
         if not model:
             continue
+        off_peak = _norm_price_key(e.get("off_peak"))
+        if profile_ids is not None and off_peak not in profile_ids:
+            off_peak = ""
         out.append(
             {
                 "provider": str(e.get("provider") or "").strip(),
@@ -155,9 +238,36 @@ def _normalize_entries(entries: Any) -> List[Dict[str, Any]]:
                 "output": _clean_price(e.get("output")),
                 "cache_read": _clean_price(e.get("cache_read")),
                 "cache_write": _clean_price(e.get("cache_write")),
+                "off_peak": off_peak,
             }
         )
     return out
+
+
+def _profile_multiplier(profile_id: str, when_ms: int) -> float:
+    """命中的折扣系数；没配谷时字典或不在时段内返回 1。"""
+    if not profile_id or not when_ms:
+        return 1.0
+    prof = _PRICE_STATE["profile_map"].get(profile_id)
+    if not prof:
+        return 1.0
+    try:
+        dt = datetime.fromtimestamp(when_ms / 1000)
+    except (ValueError, OSError, OverflowError):
+        return 1.0
+    minute = dt.hour * 60 + dt.minute
+    is_weekend = dt.weekday() >= 5
+    for r in prof["rules"]:
+        if r["days"] == "weekday" and is_weekend:
+            continue
+        if r["days"] == "weekend" and not is_weekend:
+            continue
+        start = _parse_hhmm(r["start"]) or 0
+        end = _parse_hhmm(r["end"]) or 0
+        inside = (start <= minute < end) if start < end else (minute >= start or minute < end)
+        if inside:
+            return r["multiplier"]
+    return 1.0
 
 
 def load_prices(force: bool = False) -> Dict[str, Any]:
@@ -171,15 +281,20 @@ def load_prices(force: bool = False) -> Dict[str, Any]:
             return _PRICE_STATE
 
         entries: List[Dict[str, Any]] = []
+        profiles: List[Dict[str, Any]] = []
         currency = "CNY"
         if mtime is not None:
             try:
                 raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 if isinstance(raw, dict):
-                    entries = _normalize_entries(raw.get("entries"))
+                    profiles = _normalize_profiles(raw.get("off_peak_profiles"))
+                    entries = _normalize_entries(
+                        raw.get("entries"), {p["id"] for p in profiles}
+                    )
                     currency = str(raw.get("currency") or "CNY").strip().upper() or "CNY"
             except Exception:
                 entries = []
+                profiles = []
 
         table: Dict[str, Dict[str, Any]] = {}
         for e in entries:
@@ -191,6 +306,8 @@ def load_prices(force: bool = False) -> Dict[str, Any]:
                 "symbol": CURRENCY_SYMBOLS.get(currency, currency + " "),
                 "entries": entries,
                 "table": table,
+                "profiles": profiles,
+                "profile_map": {p["id"]: p for p in profiles},
             }
         )
         return _PRICE_STATE
@@ -198,10 +315,12 @@ def load_prices(force: bool = False) -> Dict[str, Any]:
 
 def save_prices(payload: Dict[str, Any]) -> Dict[str, Any]:
     currency = str(payload.get("currency") or "CNY").strip().upper() or "CNY"
-    entries = _normalize_entries(payload.get("entries"))
+    profiles = _normalize_profiles(payload.get("off_peak_profiles"))
+    entries = _normalize_entries(payload.get("entries"), {p["id"] for p in profiles})
     doc = {
         "currency": currency,
         "unit": PRICE_UNIT,
+        "off_peak_profiles": profiles,
         "entries": entries,
         "updated_at": int(time.time() * 1000),
     }
@@ -212,7 +331,7 @@ def save_prices(payload: Dict[str, Any]) -> Dict[str, Any]:
     # 价格变了，所有已算好的聚合（含内存 items）都要重算
     cache_clear()
     reset_full_items()
-    return {"currency": currency, "entries": entries}
+    return {"currency": currency, "entries": entries, "profiles": profiles}
 
 
 def price_for(provider: str, model: str) -> Optional[Dict[str, Any]]:
@@ -228,14 +347,18 @@ def price_for(provider: str, model: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def calc_cost(provider: str, model: str, inp: int, outp: int, cr: int, cw: int) -> Tuple[float, bool]:
-    """按价格表估算单次请求费用。outp 需已包含 reasoning。"""
+def calc_cost(
+    provider: str, model: str, inp: int, outp: int, cr: int, cw: int, when_ms: int = 0
+) -> Tuple[float, bool]:
+    """按价格表估算单次请求费用。outp 需已包含 reasoning；when_ms 用于匹配谷时时段。"""
     pr = price_for(provider, model)
     if not pr:
         return 0.0, False
     amount = (
         inp * pr["input"] + outp * pr["output"] + cr * pr["cache_read"] + cw * pr["cache_write"]
     ) / PRICE_UNIT
+    if pr.get("off_peak"):
+        amount *= _profile_multiplier(pr["off_peak"], when_ms)
     return amount, True
 
 
@@ -288,7 +411,7 @@ def open_db() -> sqlite3.Connection:
     return conn
 
 
-def parse_tokens(raw: Optional[str]) -> Optional[Dict[str, int]]:
+def parse_tokens(raw: Optional[str], fallback_time: int = 0) -> Optional[Dict[str, int]]:
     """从 message.data 中提取 token 统计；无效消息返回 None。"""
     if not raw:
         return None
@@ -323,7 +446,8 @@ def parse_tokens(raw: Optional[str]) -> Optional[Dict[str, int]]:
         tinfo = {}
 
     # reasoning 与 output 合并计价（主流厂商口径）
-    cost, priced = calc_cost(provider, model, inp, outp + reasoning, cr, cw)
+    when = int(tinfo.get("created") or 0) or int(fallback_time or 0)
+    cost, priced = calc_cost(provider, model, inp, outp + reasoning, cr, cw, when)
 
     return {
         "input": inp,
@@ -416,7 +540,12 @@ SPEED_MIN_DECODE_MS = 200  # 解码窗口过短的请求噪声太大
 SPEED_MAX_TTFT_MS = 60_000
 
 
-def first_part_times(conn: sqlite3.Connection, session_id: Optional[str] = None) -> Dict[str, int]:
+def first_part_times(
+    conn: sqlite3.Connection,
+    session_id: Optional[str] = None,
+    start_ms: int = 0,
+    end_ms: int = 0,
+) -> Dict[str, int]:
     """每条消息首个 part 的落库时间（毫秒）。缺表/缺字段时静默降级为空。"""
     try:
         c = conn.cursor()
@@ -424,6 +553,12 @@ def first_part_times(conn: sqlite3.Connection, session_id: Optional[str] = None)
             c.execute(
                 "SELECT message_id, MIN(time_created) FROM part WHERE session_id = ? GROUP BY message_id",
                 (session_id,),
+            )
+        elif start_ms or end_ms:
+            c.execute(
+                "SELECT message_id, MIN(time_created) FROM part "
+                "WHERE time_created >= ? AND time_created < ? GROUP BY message_id",
+                (start_ms or 0, end_ms or 9_999_999_999_999),
             )
         else:
             c.execute("SELECT message_id, MIN(time_created) FROM part GROUP BY message_id")
@@ -487,6 +622,24 @@ def pack_speed(st: Dict[str, Any]) -> Dict[str, Any]:
         "speed_n": st.get("spd_n", 0) or 0,
         "ttft_ms": round(med) if med is not None else None,
         "ttft_n": len(vals),
+    }
+
+
+def _hour_io(hm: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """一小时内各模型的入/出/缓存合计（供时段详情面板）。"""
+    h_in = h_out = h_cr = h_cw = 0
+    for st in hm.values():
+        h_in += st.get("input", 0)
+        h_out += st.get("output", 0) + st.get("reasoning", 0)
+        h_cr += st.get("cache_read", 0)
+        h_cw += st.get("cache_write", 0)
+    return {
+        "input": h_in,
+        "output": h_out,
+        "cache": h_cr + h_cw,
+        "cache_read": h_cr,
+        "cache_write": h_cw,
+        "cache_hit": cache_hit_rate(h_cr, h_cw, h_in),
     }
 
 
@@ -558,7 +711,7 @@ def _load_session_meta() -> Dict[str, Any]:
 def _parse_message_rows(rows) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     for r in rows:
-        parsed = parse_tokens(r["data"])
+        parsed = parse_tokens(r["data"], int(r["time_created"] or 0))
         if not parsed:
             continue
         tc = parsed["msg_time"] or int(r["time_created"] or 0)
@@ -615,7 +768,7 @@ def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
     sessions = meta["sessions"]
     items: List[Dict[str, Any]] = []
     for r in rows:
-        parsed = parse_tokens(r["data"])
+        parsed = parse_tokens(r["data"], int(r["time_created"] or 0))
         if not parsed:
             continue
         tc = parsed["msg_time"] or int(r["time_created"] or 0)
@@ -767,6 +920,9 @@ def aggregate(range_key: str) -> Dict[str, Any]:
     wd_hour_turns: List[List[int]] = [[0] * 24 for _ in range(7)]
     wd_hour_models: List[List[Dict[str, int]]] = [[defaultdict(int) for _ in range(24)] for _ in range(7)]
     heat_model_stats: Dict[str, Dict[str, Dict[str, int]]] = defaultdict(lambda: defaultdict(new_mstat))
+    heat_spd: Dict[str, Dict[str, Any]] = defaultdict(dict)
+    day_spd: Dict[str, Dict[str, Any]] = defaultdict(dict)
+    hour_spd: List[Dict[str, Any]] = [{} for _ in range(24)]
 
     total = 0
     total_today = 0
@@ -791,6 +947,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             slot["cost"] += it.get("cost") or 0.0
             slot["models"][it["model"]] += t
             bump_mstat(heat_model_stats[dk][it["model"]], it, t)
+            bump_speed(heat_spd[dk], it)
 
     for it in items:
         t = it["total"]
@@ -817,12 +974,14 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             slot["models"][mid] += t
         if dk == today_str:
             total_today += t
+        bump_speed(day_spd[dk], it)
 
         hour = datetime.fromtimestamp(it["time"] / 1000).hour
         hour_tokens[hour] += t
         hour_turns[hour] += 1
         hour_cost[hour] += it.get("cost") or 0.0
         bump_mstat(hour_models[hour][mid], it, t)
+        bump_speed(hour_spd[hour], it)
         wd = datetime.fromtimestamp(it["time"] / 1000).weekday()
         wd_hour[wd][hour] += t
         wd_hour_turns[wd][hour] += 1
@@ -939,6 +1098,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "pct": round(d["tokens"] / max_day * 100),
                 "fmt": format_token_lx(d["tokens"]),
                 "models": models,
+                **pack_speed(day_spd.get(d["date"]) or {}),
             }
         )
     days_list.sort(key=lambda x: x["date"])
@@ -1121,6 +1281,9 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "avg": round(hour_tokens[h] / hour_turns[h]) if hour_turns[h] else 0,
                 "avg_fmt": format_token_lx(hour_tokens[h] / hour_turns[h]) if hour_turns[h] else "0",
                 "stacks": stacks,
+                **pack_speed(hour_spd[h]),
+                "speed_out": hour_spd[h].get("spd_out", 0),
+                "speed_ms": hour_spd[h].get("spd_ms", 0),
             }
         )
 
@@ -1155,6 +1318,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
                 "pct": round(d["tokens"] / max_heat * 100),
                 "fmt": format_token_lx(d["tokens"]),
                 "models": models,
+                **pack_speed(heat_spd.get(d["date"]) or {}),
             }
         )
     heat_list.sort(key=lambda x: x["date"])
@@ -1313,7 +1477,7 @@ def session_detail(session_id: str) -> Dict[str, Any]:
     gstat: Dict[str, Any] = {}
 
     for mid, raw, tcreated in rows:
-        parsed = parse_tokens(raw["data"] if isinstance(raw, sqlite3.Row) else raw)
+        parsed = parse_tokens(raw["data"] if isinstance(raw, sqlite3.Row) else raw, int(tcreated or 0))
         if not parsed:
             continue
         tc = parsed["msg_time"] or int(tcreated or 0)
@@ -1399,35 +1563,45 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
     try:
         c = conn.cursor()
         c.execute(
-            "SELECT data, time_created FROM message WHERE time_created >= ? AND time_created < ?",
+            "SELECT id, data, time_created FROM message WHERE time_created >= ? AND time_created < ?",
             (start, end),
         )
-        for raw, tcreated in c.fetchall():
-            parsed = parse_tokens(raw)
-            if not parsed:
-                continue
-            tc = parsed["msg_time"] or int(tcreated or 0)
-            if tc < start or tc >= end:
-                continue
-            items.append({
-                "session_id": "",
-                "title": "",
-                "directory": "",
-                "project_name": "",
-                "time": tc,
-                **parsed,
-            })
+        rows = c.fetchall()
+        first_parts = first_part_times(conn, start_ms=start, end_ms=end)
     finally:
         conn.close()
+
+    for mid, raw, tcreated in rows:
+        parsed = parse_tokens(raw, int(tcreated or 0))
+        if not parsed:
+            continue
+        tc = parsed["msg_time"] or int(tcreated or 0)
+        if tc < start or tc >= end:
+            continue
+        item = {
+            "session_id": "",
+            "title": "",
+            "directory": "",
+            "project_name": "",
+            "time": tc,
+            **parsed,
+        }
+        fill_speed(item, first_parts.get(mid))
+        items.append(item)
 
     hour_tokens = [0] * 24
     hour_turns = [0] * 24
     hour_models: List[Dict[str, Dict[str, int]]] = [defaultdict(new_mstat) for _ in range(24)]
+    hour_spd: List[Dict[str, Any]] = [{} for _ in range(24)]
+    gstat: Dict[str, Any] = {}
     for it in items:
         h = datetime.fromtimestamp(it["time"] / 1000).hour
         hour_tokens[h] += it["total"]
         hour_turns[h] += 1
         bump_mstat(hour_models[h][it["model"]], it, it["total"])
+        bump_speed(hour_models[h][it["model"]], it)
+        bump_speed(hour_spd[h], it)
+        bump_speed(gstat, it)
 
     # rank models for this day
     model_tot: Dict[str, int] = defaultdict(int)
@@ -1469,6 +1643,10 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
             "fmt": format_token_lx(hour_tokens[h]),
             "pct": round(hour_tokens[h] / max_hour * 100) if max_hour else 0,
             "stacks": stacks,
+            **_hour_io(hm),
+            **pack_speed(hour_spd[h]),
+            "speed_out": hour_spd[h].get("spd_out", 0),
+            "speed_ms": hour_spd[h].get("spd_ms", 0),
         })
 
     result = {
@@ -1500,6 +1678,7 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
         t_cost += it.get("cost") or 0.0
         bump_mstat(day_model_tot[it["model"]], it, it["total"])
         bump_speed(day_model_tot[it["model"]], it)
+    result.update(pack_speed(gstat))
     result["input"] = t_in
     result["output"] = t_out
     result["cache"] = t_cr + t_cw
@@ -1730,9 +1909,11 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
     hour_tokens = [0] * 24
     hour_turns = [0] * 24
     hour_models: List[Dict[str, Dict[str, int]]] = [defaultdict(new_mstat) for _ in range(24)]
+    hour_spd: List[Dict[str, Any]] = [{} for _ in range(24)]
     day_model_tot: Dict[str, Dict[str, int]] = defaultdict(new_mstat)
     total = turns_n = t_in = t_out = t_cr = t_cw = 0
     t_cost = 0.0
+    gstat: Dict[str, Any] = {}
 
     for ds in dates[:32]:  # 防过多
         try:
@@ -1745,36 +1926,41 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
         try:
             c = conn.cursor()
             c.execute(
-                "SELECT data, time_created FROM message WHERE time_created >= ? AND time_created < ?",
+                "SELECT id, data, time_created FROM message WHERE time_created >= ? AND time_created < ?",
                 (start, end),
             )
-            for raw, tcreated in c.fetchall():
-                parsed = parse_tokens(raw)
-                if not parsed:
-                    continue
-                tc = parsed["msg_time"] or int(tcreated or 0)
-                if tc < start or tc >= end:
-                    continue
-                it = {
-                    "time": tc,
-                    **parsed,
-                }
-                h = datetime.fromtimestamp(tc / 1000).hour
-                hour_tokens[h] += it["total"]
-                hour_turns[h] += 1
-                bump_mstat(hour_models[h][it["model"]], it, it["total"])
-                bump_speed(hour_models[h][it["model"]], it)
-                bump_mstat(day_model_tot[it["model"]], it, it["total"])
-                bump_speed(day_model_tot[it["model"]], it)
-                total += it["total"]
-                turns_n += 1
-                t_in += it["input"]
-                t_out += it["output"] + it["reasoning"]
-                t_cr += it["cache_read"]
-                t_cw += it["cache_write"]
-                t_cost += it.get("cost") or 0.0
+            rows = c.fetchall()
+            first_parts = first_part_times(conn, start_ms=start, end_ms=end)
         finally:
             conn.close()
+        for mid, raw, tcreated in rows:
+            parsed = parse_tokens(raw, int(tcreated or 0))
+            if not parsed:
+                continue
+            tc = parsed["msg_time"] or int(tcreated or 0)
+            if tc < start or tc >= end:
+                continue
+            it = {
+                "time": tc,
+                **parsed,
+            }
+            fill_speed(it, first_parts.get(mid))
+            h = datetime.fromtimestamp(tc / 1000).hour
+            hour_tokens[h] += it["total"]
+            hour_turns[h] += 1
+            bump_mstat(hour_models[h][it["model"]], it, it["total"])
+            bump_speed(hour_models[h][it["model"]], it)
+            bump_speed(hour_spd[h], it)
+            bump_mstat(day_model_tot[it["model"]], it, it["total"])
+            bump_speed(day_model_tot[it["model"]], it)
+            bump_speed(gstat, it)
+            total += it["total"]
+            turns_n += 1
+            t_in += it["input"]
+            t_out += it["output"] + it["reasoning"]
+            t_cr += it["cache_read"]
+            t_cw += it["cache_write"]
+            t_cost += it.get("cost") or 0.0
 
     model_tot: Dict[str, int] = defaultdict(int)
     for st_list in hour_models:
@@ -1813,6 +1999,10 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
             "fmt": format_token_lx(hour_tokens[h]),
             "pct": round(hour_tokens[h] / max_hour * 100) if max_hour else 0,
             "stacks": stacks,
+            **_hour_io(hm),
+            **pack_speed(hour_spd[h]),
+            "speed_out": hour_spd[h].get("spd_out", 0),
+            "speed_ms": hour_spd[h].get("spd_ms", 0),
         })
 
     result = {
@@ -1838,6 +2028,7 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
         "hourly": hourly,
         "hourly_models": top_models + ["其他"],
         "peak_hour": max(hourly, key=lambda x: x["tokens"])["hour"] if any(h["tokens"] for h in hourly) else None,
+        **pack_speed(gstat),
     }
     result.update(aggregate_dates_ranks(sorted(set(dates[:32]))))
     cache_set(cache_key, result)
@@ -1921,7 +2112,7 @@ def prices_payload() -> Dict[str, Any]:
         price = price_for(cur["provider"], cur["model"])
         cur["configured"] = price is not None
         cur["tokens_fmt"] = format_token_lx(cur["tokens"])
-        cur["last_cost"] = None
+        cur["off_peak"] = (price or {}).get("off_peak", "")
         if price is not None:
             cur["unit_price"] = {
                 "input": price["input"],
@@ -1938,6 +2129,7 @@ def prices_payload() -> Dict[str, Any]:
         "symbol": st["symbol"],
         "unit": PRICE_UNIT,
         "entries": st["entries"],
+        "off_peak_profiles": st["profiles"],
         "available": available,
         "unpriced": [a for a in available if not a["configured"]][:50],
         "file": str(CONFIG_PATH),
@@ -2314,7 +2506,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"ok": False, "error": "价格条目过多（上限 500）"}, 400)
                     return
                 try:
-                    save_prices({"currency": body.get("currency"), "entries": entries})
+                    save_prices(
+                        {
+                            "currency": body.get("currency"),
+                            "entries": entries,
+                            "off_peak_profiles": body.get("off_peak_profiles"),
+                        }
+                    )
                 except OSError as e:
                     self._json({"ok": False, "error": f"写入失败：{e}"}, 500)
                     return

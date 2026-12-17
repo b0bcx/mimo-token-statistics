@@ -534,6 +534,8 @@
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
           <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(d.cost_fmt || money(d.cost))}</strong></div>
+          <div class="tt-row"><span>生成速度</span><strong>${formatTps(d.tps)}</strong></div>
+          <div class="tt-row"><span>首 token</span><strong>${formatMs(d.ttft_ms)}</strong></div>
           <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
           <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(d.input)} / ${formatTok(d.output)} / ${formatTok(d.cache)}</strong></div>
           <div class="tt-row"><span>命中率</span><strong>${d.cache_hit ?? 0}%</strong></div>
@@ -644,6 +646,8 @@
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${escapeHtml(payload.fmt || formatTok(payload.tokens))}</span><span class="ss-x">${exact(payload.tokens)}</span></div>
           <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(payload.cost_fmt || money(payload.cost))}</span></div>
+          <div class="ss-item"><span class="ss-l">生成速度</span><span class="ss-v">${formatTps(payload.tps)}</span></div>
+          <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(payload.ttft_ms)}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(payload.turns)}</span></div>
           <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${payload.cache_hit ?? 0}%</span></div>
@@ -744,6 +748,8 @@
           cache: d.cache,
           cost: d.cost,
           cost_fmt: d.cost_fmt,
+          tps: d.tps,
+          ttft_ms: d.ttft_ms,
           models: d.models,
         },
         dates.length === 1 ? dates[0] : `${dates.join(", ")} · ${dates.length} 天`
@@ -876,6 +882,9 @@
       return `
         <div class="tt-title">${String(h).padStart(2, "0")}:00</div>
         <div class="tt-row"><span>消耗</span><strong>${formatTok(item.tokens)}（${exact(item.tokens)}）</strong></div>
+        <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(item.cost_fmt || money(item.cost))}</strong></div>
+        <div class="tt-row"><span>生成速度</span><strong>${formatTps(item.tps)}</strong></div>
+        <div class="tt-row"><span>首 token</span><strong>${formatMs(item.ttft_ms)}</strong></div>
         <div class="tt-row"><span>请求 / 次均</span><strong>${exact(item.turns)} 次/${item.avg_fmt || formatTok(item.turns ? item.tokens / item.turns : 0)}</strong></div>
         <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(tin)} / ${formatTok(tout)} / ${formatTok(tcache)}</strong></div>
         <div class="tt-row"><span>命中率</span><strong>${item.cache_hit ?? 0}%</strong></div>
@@ -961,6 +970,11 @@
     const cache = picked.reduce((a, x) => a + (x.cache || 0), 0);
     const cr = picked.reduce((a, x) => a + (x.cache_read || 0), 0);
     const cw = picked.reduce((a, x) => a + (x.cache_write || 0), 0);
+    const cost = picked.reduce((a, x) => a + (x.cost || 0), 0);
+    // 速度按 token 加权合并；中位数首字无法跨小时合并，多选时不展示
+    const spdOut = picked.reduce((a, x) => a + (x.speed_out || 0), 0);
+    const spdMs = picked.reduce((a, x) => a + (x.speed_ms || 0), 0);
+    const mergedTps = spdMs > 0 ? round1(spdOut / (spdMs / 1000)) : null;
     const modelMap = new Map();
     picked.forEach((x) => {
       (x.stacks || []).forEach((s) => {
@@ -1001,8 +1015,12 @@
         input,
         output,
         cache,
+        cost,
+        cost_fmt: money(cost),
         cache_hit: cr + cw + input > 0 ? Math.round((cr / (cr + cw + input)) * 100) : 0,
         avg_fmt: formatTok(turns ? tokens / turns : 0),
+        tps: mergedTps,
+        ttft_ms: null,
         stacks: models,
       },
       list[0],
@@ -1109,6 +1127,8 @@
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${formatTok(h.tokens)}</span><span class="ss-x">${exact(h.tokens)}</span></div>
           <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(h.cost_fmt || money(h.cost))}</span></div>
+          <div class="ss-item"><span class="ss-l">生成速度</span><span class="ss-v">${formatTps(h.tps)}</span></div>
+          <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(h.ttft_ms)}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(h.turns)}</span></div>
           <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${h.cache_hit ?? 0}%</span></div>
@@ -1703,20 +1723,153 @@
   }
 
   // ── price editor ──────────────────────────────────────────
-  const priceState = { entries: [], currency: "CNY", available: [], unpriced: [], loaded: false };
+  // 渠道用下拉选择，避免手打错别名；同名模型跨渠道价格不同，所以 provider 是键的一部分。
+  const PROVIDER_LABELS = {
+    "": "全部渠道（通用）",
+    mimo: "mimo（旧版 CLI）",
+    xiaomi: "xiaomi（小米官方）",
+    "mimo-desktop": "mimo-desktop（桌面端）",
+    a6api: "a6api（第三方中转）",
+    "a6api-com": "a6api-com（第三方中转）",
+    deepseek: "deepseek（官方）",
+    anthropic: "anthropic（官方）",
+    openai: "openai（官方）",
+    google: "google（官方）",
+  };
+  const CUSTOM_OPT = "__custom__";
+
+  const priceState = {
+    entries: [],
+    profiles: [],
+    currency: "CNY",
+    available: [],
+    unpriced: [],
+    loaded: false,
+  };
+
+  function providerLabel(p) {
+    const raw = String(p || "");
+    return PROVIDER_LABELS[raw.toLowerCase()] || (raw ? `${raw}（未识别渠道）` : PROVIDER_LABELS[""]);
+  }
+
+  function knownProviders() {
+    const seen = new Set();
+    const out = [];
+    priceState.available.forEach((a) => {
+      const p = a.provider || "";
+      const k = p.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(p);
+    });
+    return out;
+  }
+
+  function knownModels() {
+    const seen = new Set();
+    const out = [];
+    priceState.available.forEach((a) => {
+      if (seen.has(a.model)) return;
+      seen.add(a.model);
+      out.push(a.model);
+    });
+    return out;
+  }
+
+  function providerTurns(provider) {
+    const p = String(provider || "").toLowerCase();
+    return priceState.available
+      .filter((x) => (x.provider || "").toLowerCase() === p)
+      .reduce((a, x) => a + (x.turns || 0), 0);
+  }
+
+  function optionsHtml(cls, list, selected, render, emptyLabel) {
+    const cur = String(selected ?? "");
+    const inList = list.some((o) => o === cur);
+    const parts = [`<option value=""${cur === "" ? " selected" : ""}>${escapeHtml(emptyLabel)}</option>`];
+    list.forEach((o) => {
+      parts.push(
+        `<option value="${escapeHtml(o)}"${o === cur ? " selected" : ""}>${escapeHtml(render(o))}</option>`
+      );
+    });
+    parts.push(`<option value="${CUSTOM_OPT}"${inList || cur === "" ? "" : " selected"}>自定义…</option>`);
+    return `<select class="price-input ${cls}">${parts.join("")}</select>`;
+  }
 
   function priceRowHtml(e, idx) {
-    const v = (x) => (x ? String(x) : "");
+    // 0 一律渲染成空（占位符提示 0）：预填 "0" 会让光标停在 0 前面，用户一敲就变成 10、120
+    const num = (x) => (Number(x) ? String(x) : "");
+    const provSel = String(e.provider ?? "");
+    const provCustom = provSel !== "" && !knownProviders().some((p) => p.toLowerCase() === provSel.toLowerCase());
+    const modelCustom = !!e.model && !knownModels().includes(e.model);
+    const offPeak = String(e.off_peak || "");
+    const offOpts = ['<option value="">不套用</option>'].concat(
+      priceState.profiles.map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}"${p.id === offPeak ? " selected" : ""}>${escapeHtml(p.name)}</option>`
+      )
+    );
     return `
       <tr data-idx="${idx}">
-        <td><input class="price-input price-prov" list="price-providers" value="${escapeHtml(v(e.provider))}" placeholder="全部渠道" aria-label="渠道" /></td>
-        <td><input class="price-input price-model" list="price-models" value="${escapeHtml(v(e.model))}" placeholder="模型 ID" aria-label="模型" /></td>
-        <td><input class="price-input price-num price-in" type="number" min="0" step="0.01" value="${escapeHtml(v(e.input))}" placeholder="0" aria-label="输入单价" /></td>
-        <td><input class="price-input price-num price-out" type="number" min="0" step="0.01" value="${escapeHtml(v(e.output))}" placeholder="0" aria-label="输出单价" /></td>
-        <td><input class="price-input price-num price-cr" type="number" min="0" step="0.01" value="${escapeHtml(v(e.cache_read))}" placeholder="0" aria-label="缓存读单价" /></td>
-        <td><input class="price-input price-num price-cw" type="number" min="0" step="0.01" value="${escapeHtml(v(e.cache_write))}" placeholder="0" aria-label="缓存写单价" /></td>
+        <td class="price-cell">
+          ${optionsHtml(
+            "price-prov-sel",
+            knownProviders(),
+            provCustom ? CUSTOM_OPT : provSel,
+            (p) => {
+              const n = providerTurns(p);
+              return n ? `${providerLabel(p)} · ${formatTok(n)} 次` : providerLabel(p);
+            },
+            "全部渠道（通用）"
+          )}
+          <input class="price-input price-prov" value="${escapeHtml(provCustom ? provSel : "")}" placeholder="渠道 ID" aria-label="渠道 ID" ${provCustom ? "" : "hidden"} />
+        </td>
+        <td class="price-cell">
+          ${optionsHtml("price-model-sel", knownModels(), modelCustom ? CUSTOM_OPT : e.model || "", (m) => m, "选择模型")}
+          <input class="price-input price-model" value="${escapeHtml(modelCustom ? e.model : "")}" placeholder="模型 ID" aria-label="模型 ID" ${modelCustom ? "" : "hidden"} />
+        </td>
+        <td><input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入单价" /></td>
+        <td><input class="price-input price-num price-out" type="text" inputmode="decimal" value="${escapeHtml(num(e.output))}" placeholder="0" aria-label="输出单价" /></td>
+        <td><input class="price-input price-num price-cr" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_read))}" placeholder="0" aria-label="缓存读单价" /></td>
+        <td><input class="price-input price-num price-cw" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_write))}" placeholder="0" aria-label="缓存写单价" /></td>
+        <td><select class="price-input price-offpeak">${offOpts.join("")}</select></td>
         <td><button type="button" class="price-del" aria-label="删除该行" title="删除">×</button></td>
       </tr>`;
+  }
+
+  function ruleRowHtml(r, ri) {
+    const days = String(r.days || "all");
+    const opt = (v, t) => `<option value="${v}"${days === v ? " selected" : ""}>${t}</option>`;
+    return `
+      <div class="pp-rule" data-ri="${ri}">
+        <select class="price-input pp-days">${opt("all", "每天")}${opt("weekday", "工作日")}${opt("weekend", "周末")}</select>
+        <input class="price-input pp-time pp-start" value="${escapeHtml(r.start || "")}" placeholder="00:30" aria-label="开始时间" />
+        <span class="pp-dash">–</span>
+        <input class="price-input pp-time pp-end" value="${escapeHtml(r.end || "")}" placeholder="08:30" aria-label="结束时间" />
+        <span class="pp-dash">×</span>
+        <input class="price-input pp-mult" value="${escapeHtml(r.multiplier ?? "")}" placeholder="0.5" aria-label="折扣系数" />
+        <button type="button" class="pp-del-rule" title="删除该时段">×</button>
+      </div>`;
+  }
+
+  function profileHtml(p, pi) {
+    return `
+      <div class="price-profile" data-pi="${pi}" data-pid="${escapeHtml(p.id)}">
+        <div class="pp-head">
+          <input class="price-input pp-name" value="${escapeHtml(p.name || "")}" placeholder="字典名，如 夜间谷时" aria-label="字典名" />
+          <button type="button" class="pp-del" title="删除该字典">删除字典</button>
+        </div>
+        <div class="pp-rules">${(p.rules || []).map(ruleRowHtml).join("")}</div>
+        <button type="button" class="pp-add-rule">+ 时段</button>
+      </div>`;
+  }
+
+  function renderProfiles() {
+    const box = $("#price-profiles");
+    if (!box) return;
+    box.innerHTML = priceState.profiles.length
+      ? priceState.profiles.map(profileHtml).join("")
+      : `<p class="price-hint">还没谷时字典。需要夜间/周末折扣时点「添加谷时字典」，再在价目行的「谷时」列选用。</p>`;
   }
 
   function renderPriceRows() {
@@ -1725,23 +1878,134 @@
     if (!tbody) return;
     tbody.innerHTML = priceState.entries.map(priceRowHtml).join("");
     if (empty) empty.hidden = priceState.entries.length > 0;
+    bindPriceRowEvents(tbody);
+  }
+
+  function bindPriceRowEvents(tbody) {
     tbody.querySelectorAll(".price-del").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         const tr = e.target.closest("tr");
-        const idx = Number(tr?.dataset.idx);
-        priceState.entries.splice(idx, 1);
+        priceState.entries = collectEntries();
+        priceState.entries.splice(Number(tr?.dataset.idx), 1);
         renderPriceRows();
+      });
+    });
+    tbody.querySelectorAll("tr").forEach((tr) => {
+      const idx = Number(tr.dataset.idx);
+      const provSel = tr.querySelector(".price-prov-sel");
+      const provInput = tr.querySelector(".price-prov");
+      provSel?.addEventListener("change", () => {
+        const custom = provSel.value === CUSTOM_OPT;
+        if (provInput) {
+          provInput.hidden = !custom;
+          if (custom) provInput.focus();
+          else provInput.value = "";
+        }
+      });
+      const modelSel = tr.querySelector(".price-model-sel");
+      const modelInput = tr.querySelector(".price-model");
+      modelSel?.addEventListener("change", () => {
+        const custom = modelSel.value === CUSTOM_OPT;
+        if (modelInput) {
+          modelInput.hidden = !custom;
+          if (custom) modelInput.focus();
+          else modelInput.value = provInput ? "" : "";
+        }
+        // 渠道下拉里带用量，模型换了就刷新计数
+        void idx;
+      });
+    });
+    // 数字只允许数字和一个小数点，杜绝其它字符；聚焦时全选，方便直接覆盖
+    tbody.querySelectorAll(".price-num").forEach((inp) => {
+      inp.addEventListener("focus", () => inp.select());
+      inp.addEventListener("input", () => {
+        let v = inp.value.replace(/[^\d.]/g, "");
+        const i = v.indexOf(".");
+        if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, "");
+        if (v !== inp.value) inp.value = v;
       });
     });
   }
 
-  function renderPriceDatalists() {
-    const provs = [...new Set(priceState.available.map((a) => a.provider).filter(Boolean))].sort();
-    const models = [...new Set(priceState.available.map((a) => a.model).filter(Boolean))].sort();
-    const pel = $("#price-providers");
-    const mel = $("#price-models");
-    if (pel) pel.innerHTML = provs.map((p) => `<option value="${escapeHtml(p)}"></option>`).join("");
-    if (mel) mel.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}"></option>`).join("");
+  function collectEntries() {
+    const tbody = $("#price-tbody");
+    if (!tbody) return [];
+    return [...tbody.querySelectorAll("tr")].map((tr) => {
+      const provSel = tr.querySelector(".price-prov-sel");
+      const provInput = tr.querySelector(".price-prov");
+      const modelSel = tr.querySelector(".price-model-sel");
+      const modelInput = tr.querySelector(".price-model");
+      const provider =
+        provSel?.value === CUSTOM_OPT
+          ? (provInput?.value || "").trim()
+          : (provSel?.value || "").trim();
+      const model =
+        modelSel?.value === CUSTOM_OPT
+          ? (modelInput?.value || "").trim()
+          : (modelSel?.value || "").trim();
+      return {
+        provider,
+        model,
+        input: Number(tr.querySelector(".price-in")?.value) || 0,
+        output: Number(tr.querySelector(".price-out")?.value) || 0,
+        cache_read: Number(tr.querySelector(".price-cr")?.value) || 0,
+        cache_write: Number(tr.querySelector(".price-cw")?.value) || 0,
+        off_peak: tr.querySelector(".price-offpeak")?.value || "",
+      };
+    });
+  }
+
+  function normTime(v) {
+    const s = String(v || "").trim();
+    if (!s) return "";
+    const m = s.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (m) {
+      const h = Number(m[1]);
+      const mi = Number(m[2]);
+      if (h > 24 || mi > 59) return "";
+      return `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+    }
+    const d = s.replace(/[^\d]/g, "");
+    if (d.length === 3 || d.length === 4) {
+      const h = Number(d.slice(0, d.length - 2));
+      const mi = Number(d.slice(-2));
+      if (h > 24 || mi > 59) return "";
+      return `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+    }
+    if (d.length <= 2 && d !== "") {
+      const h = Number(d);
+      return h > 24 ? "" : `${String(h).padStart(2, "0")}:00`;
+    }
+    return "";
+  }
+
+  function normMultiplier(v) {
+    const s = String(v || "").trim().replace(/折$/, "");
+    const n = Number(s);
+    if (!isFinite(n) || n <= 0) return 0;
+    if (n > 1 && n <= 10) return Math.round((n / 10) * 10000) / 10000; // 5 → 0.5（按「折」理解）
+    if (n > 1) return 0;
+    return Math.round(n * 10000) / 10000;
+  }
+
+  function collectProfiles() {
+    const box = $("#price-profiles");
+    if (!box) return [];
+    return [...box.querySelectorAll(".price-profile")].map((el) => ({
+      id: el.dataset.pid || "",
+      name: (el.querySelector(".pp-name")?.value || "").trim(),
+      rules: [...el.querySelectorAll(".pp-rule")].map((r) => ({
+        days: r.querySelector(".pp-days")?.value || "all",
+        start: normTime(r.querySelector(".pp-start")?.value),
+        end: normTime(r.querySelector(".pp-end")?.value),
+        multiplier: normMultiplier(r.querySelector(".pp-mult")?.value),
+      })),
+    }));
+  }
+
+  function syncEditorState() {
+    priceState.entries = collectEntries();
+    priceState.profiles = collectProfiles();
   }
 
   function setPriceMsg(text, cls) {
@@ -1756,6 +2020,7 @@
       const d = await fetchJSON("/api/prices");
       if (!d.ok) throw new Error(d.error || "加载失败");
       priceState.entries = (d.entries || []).map((e) => ({ ...e }));
+      priceState.profiles = (d.off_peak_profiles || []).map((p) => ({ ...p, rules: (p.rules || []).map((r) => ({ ...r })) }));
       priceState.currency = d.currency || "CNY";
       priceState.available = d.available || [];
       priceState.unpriced = d.unpriced || [];
@@ -1767,7 +2032,7 @@
         }
         cur.value = d.currency;
       }
-      renderPriceDatalists();
+      renderProfiles();
       renderPriceRows();
       const hint = $("#price-unpriced-hint");
       if (hint) hint.textContent = priceState.unpriced.length ? `本机还有 ${priceState.unpriced.length} 个模型未配价` : "";
@@ -1776,23 +2041,43 @@
     }
   }
 
-  function collectPriceEntries() {
-    const tbody = $("#price-tbody");
-    if (!tbody) return [];
-    return [...tbody.querySelectorAll("tr")].map((tr) => ({
-      provider: tr.querySelector(".price-prov")?.value.trim() || "",
-      model: tr.querySelector(".price-model")?.value.trim() || "",
-      input: Number(tr.querySelector(".price-in")?.value) || 0,
-      output: Number(tr.querySelector(".price-out")?.value) || 0,
-      cache_read: Number(tr.querySelector(".price-cr")?.value) || 0,
-      cache_write: Number(tr.querySelector(".price-cw")?.value) || 0,
-    }));
+  function addPriceRow(entry) {
+    syncEditorState();
+    // 新行的谷时下拉要在重渲染时带上，所以先渲染 profile 再渲染行
+    priceState.entries.push({
+      provider: entry?.provider || "",
+      model: entry?.model || "",
+      input: 0,
+      output: 0,
+      cache_read: 0,
+      cache_write: 0,
+      off_peak: "",
+    });
+    renderPriceRows();
+    setPriceMsg("");
+  }
+
+  function addProfile() {
+    syncEditorState();
+    const n = priceState.profiles.length + 1;
+    priceState.profiles.push({
+      id: `p${Date.now().toString(36)}${n}`,
+      name: `谷时字典 ${n}`,
+      rules: [{ days: "all", start: "00:30", end: "08:30", multiplier: 0.5 }],
+    });
+    renderProfiles();
+    renderPriceRows(); // 谷时下拉要能立刻选到新字典
+    setPriceMsg("");
   }
 
   async function savePrices() {
     const btn = $("#price-save");
-    const entries = collectPriceEntries().filter((e) => e.model);
-    const skipped = collectPriceEntries().length - entries.length;
+    syncEditorState();
+    const cleaned = priceState.entries.filter((e) => e.model);
+    const skipped = priceState.entries.length - cleaned.length;
+    const badProfiles = priceState.profiles
+      .filter((p) => p.rules.some((r) => !r.start || !r.end || r.start === r.end || !r.multiplier))
+      .map((p) => p.name || p.id);
     if (btn) btn.disabled = true;
     setPriceMsg("保存中…");
     try {
@@ -1800,11 +2085,18 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currency: $("#price-currency")?.value || "CNY", entries }),
+        body: JSON.stringify({
+          currency: $("#price-currency")?.value || "CNY",
+          entries: cleaned,
+          off_peak_profiles: priceState.profiles,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || "保存失败");
-      setPriceMsg(`已保存 ${data.saved} 条价目${skipped > 0 ? `（${skipped} 行缺模型 ID 已跳过）` : ""}`, "ok");
+      let note = `已保存 ${data.saved} 条价目`;
+      if (skipped > 0) note += `（${skipped} 行缺模型已跳过）`;
+      if (badProfiles.length) note += `；字典「${badProfiles.join("、")}」有无效时段已被忽略`;
+      setPriceMsg(note, badProfiles.length ? "" : "ok");
       priceState.loaded = false;
       await loadOverview();
       await loadPrices();
@@ -2009,24 +2301,88 @@
     });
 
     $("#price-add-row")?.addEventListener("click", () => {
-      priceState.entries.push({ provider: "", model: "", input: 0, output: 0, cache_read: 0, cache_write: 0 });
-      renderPriceRows();
+      addPriceRow();
       const rows = $$("#price-tbody tr");
-      rows[rows.length - 1]?.querySelector(".price-model")?.focus();
+      rows[rows.length - 1]?.querySelector(".price-model-sel")?.focus();
     });
 
+    $("#price-add-profile")?.addEventListener("click", () => {
+      addProfile();
+      const cards = $$("#price-profiles .price-profile");
+      cards[cards.length - 1]?.querySelector(".pp-name")?.focus();
+    });
+
+    // 谷时字典的结构性操作走事件委托，避免每次重渲染重复绑定
+    $("#price-profiles")?.addEventListener("click", (e) => {
+      const card = e.target.closest(".price-profile");
+      if (!card) return;
+      const pi = Number(card.dataset.pi);
+      if (e.target.closest(".pp-del")) {
+        syncEditorState();
+        priceState.profiles.splice(pi, 1);
+        renderProfiles();
+        renderPriceRows();
+        setPriceMsg("");
+        return;
+      }
+      if (e.target.closest(".pp-add-rule")) {
+        syncEditorState();
+        priceState.profiles[pi].rules.push({ days: "all", start: "00:30", end: "08:30", multiplier: 0.5 });
+        renderProfiles();
+        return;
+      }
+      if (e.target.closest(".pp-del-rule")) {
+        const ri = Number(e.target.closest(".pp-rule")?.dataset.ri);
+        syncEditorState();
+        priceState.profiles[pi].rules.splice(ri, 1);
+        renderProfiles();
+        return;
+      }
+    });
+
+    // 时段/折扣失焦时归一化，省得用户对着 0030、5 猜自己填得对不对
+    $("#price-profiles")?.addEventListener(
+      "blur",
+      (e) => {
+        const el = e.target;
+        if (el.classList?.contains("pp-time")) {
+          const t = normTime(el.value);
+          el.value = t || el.value;
+          if (!t) el.classList.add("price-invalid");
+          else el.classList.remove("price-invalid");
+        } else if (el.classList?.contains("pp-mult")) {
+          const m = normMultiplier(el.value);
+          el.value = m ? String(m) : el.value;
+          if (!m) el.classList.add("price-invalid");
+          else el.classList.remove("price-invalid");
+        }
+      },
+      true
+    );
+
     $("#price-add-unpriced")?.addEventListener("click", () => {
-      const have = new Set(priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`));
+      syncEditorState();
+      const have = new Set(
+        priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`)
+      );
       let added = 0;
       for (const a of priceState.unpriced) {
         const key = `${(a.provider || "").toLowerCase()}::${a.model.toLowerCase()}`;
         if (have.has(key)) continue;
         have.add(key);
-        priceState.entries.push({ provider: a.provider, model: a.model, input: 0, output: 0, cache_read: 0, cache_write: 0 });
+        priceState.entries.push({
+          provider: a.provider || "",
+          model: a.model,
+          input: 0,
+          output: 0,
+          cache_read: 0,
+          cache_write: 0,
+          off_peak: "",
+        });
         added += 1;
       }
       renderPriceRows();
-      setPriceMsg(added ? `已补 ${added} 行，填好单价后点「保存价格」` : "没有需要补齐的模型", added ? "" : "");
+      setPriceMsg(added ? `已补 ${added} 行，填好单价后点「保存价格」` : "没有需要补齐的模型", "");
     });
 
     $("#password-form")?.addEventListener("submit", async (e) => {
