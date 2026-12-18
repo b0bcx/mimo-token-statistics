@@ -754,7 +754,7 @@
 
   function applySelectedDayRanks(d) {
     const days = state.selectedDayDates;
-    const label = `${selectionLabel(days)} · ${days.length === 1 ? "仅该日" : `仅这 ${days.length} 天`}`;
+    const label = `${selectionLabel(days)} · 仅该区间`;
     renderModels(d.by_model || []);
     renderProjects(d.by_project || []);
     populateModelFilter({ by_model: d.by_model || [], by_project: d.by_project || [] });
@@ -1659,7 +1659,7 @@
               : `${d.first_req_label} 至 ${d.last_req_label}`
             : "";
         const parts = [
-          `<span class="scope-tag">整个会话</span>`,
+          `<span class="scope-tag">会话累计</span>`,
           span ? `<span>${escapeHtml(span)}</span>` : "",
           scopeDay && dayRow
             ? `<span class="scope-day">你点进来的那一天 ${escapeHtml(scopeDay)}：${formatTok(dayRow.tokens)} · ${exact(dayRow.turns)} 次 · ${escapeHtml(costLabel(dayRow))}</span>`
