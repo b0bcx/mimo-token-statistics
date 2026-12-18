@@ -753,7 +753,7 @@
   }
 
   function applySelectedDayRanks(d) {
-    const label = selectionLabel(state.selectedDayDates);
+    const label = `${selectionLabel(state.selectedDayDates)} · 仅该区间`;
     renderModels(d.by_model || []);
     renderProjects(d.by_project || []);
     populateModelFilter({ by_model: d.by_model || [], by_project: d.by_project || [] });
@@ -1630,20 +1630,43 @@
 
     const title = $("#drawer-title");
     const sub = $("#drawer-sub");
+    const scope = $("#drawer-scope");
     const kpis = $("#drawer-kpis");
     const models = $("#drawer-models");
     const turns = $("#drawer-turns");
     if (title) title.textContent = "加载中…";
     if (sub) sub.textContent = "";
+    if (scope) scope.innerHTML = "";
     if (kpis) kpis.innerHTML = "";
     if (models) models.innerHTML = "";
     if (turns) turns.innerHTML = `<div class="turn-item"><div class="t-model">加载中…</div></div>`;
+
+    // 会话用量表在选中日期时只统计那一天，而抽屉永远是整个会话，这里把口径写明白
+    const dayRow = (state.sessions || []).find((s) => s.id === id);
+    const scopeDay = state.selectedDayDates.length === 1 ? state.selectedDayDates[0] : null;
 
     try {
       const d = await fetchJSON(`/api/session?id=${encodeURIComponent(id)}`);
       if (!d.ok) throw new Error(d.error || "加载失败");
       if (title) title.textContent = d.title || id;
       if (sub) sub.textContent = d.directory || id;
+      if (scope) {
+        const span =
+          d.first_req_label && d.last_req_label
+            ? d.first_req_label === d.last_req_label
+              ? d.first_req_label
+              : `${d.first_req_label} → ${d.last_req_label}`
+            : "";
+        const parts = [
+          `<span class="scope-tag">整个会话</span>`,
+          span ? `<span>${escapeHtml(span)}</span>` : "",
+          `<span class="scope-day">共 ${exact(d.totals.turns || 0)} 次请求，不按日期切分</span>`,
+          scopeDay && dayRow
+            ? `<span class="scope-day">你点进来的那一天 ${escapeHtml(scopeDay)}：${formatTok(dayRow.tokens)} · ${exact(dayRow.turns)} 次 · ${escapeHtml(costLabel(dayRow))}</span>`
+            : "",
+        ];
+        scope.innerHTML = parts.filter(Boolean).join("");
+      }
       if (kpis) {
         const t = d.totals;
         const nTurns = t.turns || 0;

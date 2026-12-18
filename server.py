@@ -1650,6 +1650,10 @@ def session_detail(session_id: str) -> Dict[str, Any]:
             pack_mstat(mid, st, totals["tokens"])
             for mid, st in sorted(models.items(), key=lambda x: -x[1]["tokens"])
         ],
+        "first_req": turns[0]["time"] if turns else 0,
+        "last_req": turns[-1]["time"] if turns else 0,
+        "first_req_label": turns[0]["time_label"][:11] if turns else "",
+        "last_req_label": turns[-1]["time_label"][:11] if turns else "",
         "turns": turns[-200:],
     }
     cache_set(cache_key, result)
