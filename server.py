@@ -75,7 +75,7 @@ MIME = {
 
 # ── cache ────────────────────────────────────────────────────────────────────
 
-_CACHE: Dict[str, Tuple[float, Any]] = {}
+_CACHE: Dict[str, Tuple[float, Any, float]] = {}
 _CACHE_LOCK = threading.Lock()
 CACHE_TTL = 180.0  # seconds — 与内存 items 缓存一致，范围切换可秒回
 
@@ -85,16 +85,16 @@ def cache_get(key: str) -> Optional[Any]:
         hit = _CACHE.get(key)
         if not hit:
             return None
-        ts, val = hit
-        if time.time() - ts > CACHE_TTL:
+        ts, val, ttl = hit
+        if time.time() - ts > ttl:
             _CACHE.pop(key, None)
             return None
         return val
 
 
-def cache_set(key: str, val: Any) -> None:
+def cache_set(key: str, val: Any, ttl: Optional[float] = None) -> None:
     with _CACHE_LOCK:
-        _CACHE[key] = (time.time(), val)
+        _CACHE[key] = (time.time(), val, ttl or CACHE_TTL)
 
 
 def cache_clear() -> None:
@@ -721,6 +721,15 @@ def _load_session_meta() -> Dict[str, Any]:
         return {"sessions": sessions, "projects": projects}
     finally:
         conn.close()
+
+
+def _session_meta_cached() -> Dict[str, Any]:
+    hit = cache_get("sessmeta")
+    if hit is not None:
+        return hit
+    meta = _load_session_meta()
+    cache_set("sessmeta", meta, ttl=60.0)
+    return meta
 
 
 def _parse_message_rows(rows) -> List[Dict[str, Any]]:
@@ -1709,13 +1718,10 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
     return result
 
 
-def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
-    """按选中日期聚合模型 / 项目 / 会话排行（热力图多选联动）。"""
-    day_set = set(dates)
-    if not day_set:
+def aggregate_ranks_from_items(items: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """按传入的（选中日期内的）记录聚合模型 / 项目 / 会话排行（热力图联动）。"""
+    if not items:
         return {"by_model": [], "by_project": [], "by_session": []}
-
-    items = [it for it in load_full_items() if day_key(it["time"]) in day_set]
 
     model_agg: Dict[str, Dict[str, int]] = defaultdict(new_mstat)
     model_last: Dict[str, int] = {}
@@ -1909,12 +1915,14 @@ def aggregate_dates_ranks(dates: List[str]) -> Dict[str, Any]:
 def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
     """多天合并后的 24 小时分模型用量（Shift 多选日历）。"""
     dates = [d for d in dates if d]
-    cache_key = f"days:{','.join(sorted(set(dates)))}"
+    if not dates:
+        return {"ok": False, "error": "no dates"}
+    single = len(set(dates)) == 1
+    # 单日单独一套键：历史日期算完就不会变，可以长期留着，来回点同一批日期不再重算
+    cache_key = f"day1:{dates[0]}" if single else f"days:{','.join(sorted(set(dates)))}"
     hit = cache_get(cache_key)
     if hit is not None:
         return hit
-    if not dates:
-        return {"ok": False, "error": "no dates"}
     load_prices()
 
     # 合并各日 hourly / models
@@ -1948,25 +1956,40 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
             if spans
             else {}
         )
+        sessions = _session_meta_cached()["sessions"]
+        items: List[Dict[str, Any]] = []
         for start, end in spans:
             c = conn.cursor()
             c.execute(
-                "SELECT id, data, time_created FROM message WHERE time_created >= ? AND time_created < ?",
+                "SELECT id, session_id, data, time_created FROM message "
+                "WHERE time_created >= ? AND time_created < ?",
                 (start, end),
             )
             rows = c.fetchall()
-            for mid, raw, tcreated in rows:
+            for mid, sid, raw, tcreated in rows:
                 parsed = parse_tokens(raw, int(tcreated or 0))
                 if not parsed:
                     continue
                 tc = parsed["msg_time"] or int(tcreated or 0)
                 if tc < start or tc >= end:
                     continue
+                sid = sid or ""
+                smeta = sessions.get(sid) or {}
+                directory = smeta.get("directory") or ""
+                if directory:
+                    pname = os.path.basename(directory.rstrip("/\\")) or directory
+                else:
+                    pname = "(未分配目录)"
                 it = {
+                    "session_id": sid,
+                    "title": smeta.get("title") or sid[:16],
+                    "directory": directory,
+                    "project_name": pname,
                     "time": tc,
                     **parsed,
                 }
                 fill_speed(it, first_parts.get(mid))
+                items.append(it)
                 h = datetime.fromtimestamp(tc / 1000).hour
                 hour_tokens[h] += it["total"]
                 hour_turns[h] += 1
@@ -2052,8 +2075,9 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
         "peak_hour": max(hourly, key=lambda x: x["tokens"])["hour"] if any(h["tokens"] for h in hourly) else None,
         **pack_speed(gstat),
     }
-    result.update(aggregate_dates_ranks(sorted(set(dates[:32]))))
-    cache_set(cache_key, result)
+    result.update(aggregate_ranks_from_items(items))
+    today_key = datetime.now().strftime("%Y-%m-%d")
+    cache_set(cache_key, result, ttl=CACHE_TTL if today_key in set(dates) else 3600.0)
     return result
 
 
