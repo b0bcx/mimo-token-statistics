@@ -140,11 +140,13 @@
     el.classList.add("swap-in");
   }
 
+  // 返回是否真的换了内容：没换就不动 DOM，调用方也就不能重复绑监听器
   function setHtmlAnimated(el, html) {
-    if (!el) return;
-    const changed = el.innerHTML !== html;
+    if (!el) return false;
+    if (el.innerHTML === html) return false;
     el.innerHTML = html;
-    if (changed) swapIn(el);
+    swapIn(el);
+    return true;
   }
 
   // ── utils ─────────────────────────────────────────────────
@@ -705,21 +707,18 @@
       modelsEl.innerHTML = `<div style="color:var(--text-3);font-size:12px">无消耗</div>`;
       return;
     }
-    setHtmlAnimated(
-      modelsEl,
-      models
-        .map((m, i) =>
-          rankRow({
-            name: m.model,
-            meta: `${formatTok(m.tokens)} · ${m.share}%`,
-            pct: m.share,
-            fillClass: `model-${i % 4}`,
-            dataAttrs: modelHoverAttrs(m),
-          })
-        )
-        .join("")
-    );
-    bindDayDetailHover(modelsEl);
+    const modelsHtml = models
+      .map((m, i) =>
+        rankRow({
+          name: m.model,
+          meta: `${formatTok(m.tokens)} · ${m.share}%`,
+          pct: m.share,
+          fillClass: `model-${i % 4}`,
+          dataAttrs: modelHoverAttrs(m),
+        })
+      )
+      .join("");
+    if (setHtmlAnimated(modelsEl, modelsHtml)) bindDayDetailHover(modelsEl);
   }
 
   function applyDaySelection() {
@@ -1200,22 +1199,19 @@
       return;
     }
     const sum = stacks.reduce((a, s) => a + s.tokens, 0) || 1;
-    setHtmlAnimated(
-      modelsEl,
-      stacks
-        .map((s, i) => {
-          const share = round1((s.tokens / sum) * 100);
-          return rankRow({
-            name: s.model,
-            meta: `${formatTok(s.tokens)} · ${share}%`,
-            pct: share,
-            fillClass: `model-${i % 4}`,
-            dataAttrs: modelHoverAttrs({ ...s, share }),
-          });
-        })
-        .join("")
-    );
-    bindDayDetailHover(modelsEl);
+    const html = stacks
+      .map((s, i) => {
+        const share = round1((s.tokens / sum) * 100);
+        return rankRow({
+          name: s.model,
+          meta: `${formatTok(s.tokens)} · ${share}%`,
+          pct: share,
+          fillClass: `model-${i % 4}`,
+          dataAttrs: modelHoverAttrs({ ...s, share }),
+        });
+      })
+      .join("");
+    if (setHtmlAnimated(modelsEl, html)) bindDayDetailHover(modelsEl);
   }
 
   function closeHourDetail() {
@@ -1312,28 +1308,25 @@
     }
     const sorted = sortRankItems(models, state.modelSort);
     const limit = state.modelLimit > 0 ? state.modelLimit : sorted.length;
-    setHtmlAnimated(
-      el,
-      sorted
-        .slice(0, limit)
-        .map((m, i) => {
-          const open = state.openModel === m.model;
-          return rankRow({
-            name: m.model,
-            meta: `${m.fmt} · ${costLabel(m)} · ${formatShare(m.share)}`,
-            pct: m.share,
-            sub: `${m.turns} 次/${m.avg_fmt} · ${formatTps(m.tps)} · 首字 ${formatMs(m.ttft_ms)}`,
-            fillClass: `model-${i % 4}`,
-            id: m.model,
-            kind: "model",
-            open,
-            detail: open ? renderModelDetail(m) : "",
-          });
-        })
-        .join("")
-    );
+    const html = sorted
+      .slice(0, limit)
+      .map((m, i) => {
+        const open = state.openModel === m.model;
+        return rankRow({
+          name: m.model,
+          meta: `${m.fmt} · ${costLabel(m)} · ${formatShare(m.share)}`,
+          pct: m.share,
+          sub: `${m.turns} 次/${m.avg_fmt} · ${formatTps(m.tps)} · 首字 ${formatMs(m.ttft_ms)}`,
+          fillClass: `model-${i % 4}`,
+          id: m.model,
+          kind: "model",
+          open,
+          detail: open ? renderModelDetail(m) : "",
+        });
+      })
+      .join("");
 
-    bindRankEvents(el, "model", models);
+    if (setHtmlAnimated(el, html)) bindRankEvents(el, "model", models);
   }
 
   function renderModelDetail(m) {
@@ -1380,28 +1373,27 @@
     }
     const sorted = sortRankItems(projects, state.projectSort);
     const limit = state.projectLimit > 0 ? state.projectLimit : sorted.length;
-    setHtmlAnimated(
-      el,
-      sorted
-        .slice(0, limit)
-        .map((p) => {
-          const open = state.openProject === p.name;
-          return rankRow({
-            name: p.name,
-            meta: `${p.fmt} · ${costLabel(p)} · ${formatShare(p.share)}`,
-            pct: p.share,
-            sub: `${p.sessions} 会话 · ${p.turns} 轮 · ${formatTps(p.tps)}${p.path ? " · " + shortPath(p.path) : ""}`,
-            id: p.name,
-            kind: "project",
-            open,
-            detail: open ? renderProjectDetail(p) : "",
-          });
-        })
-        .join("")
-    );
+    const html = sorted
+      .slice(0, limit)
+      .map((p) => {
+        const open = state.openProject === p.name;
+        return rankRow({
+          name: p.name,
+          meta: `${p.fmt} · ${costLabel(p)} · ${formatShare(p.share)}`,
+          pct: p.share,
+          sub: `${p.sessions} 会话 · ${p.turns} 轮 · ${formatTps(p.tps)}${p.path ? " · " + shortPath(p.path) : ""}`,
+          id: p.name,
+          kind: "project",
+          open,
+          detail: open ? renderProjectDetail(p) : "",
+        });
+      })
+      .join("");
 
-    bindRankEvents(el, "project", projects);
-    bindDayDetailHover(el);
+    if (setHtmlAnimated(el, html)) {
+      bindRankEvents(el, "project", projects);
+      bindDayDetailHover(el);
+    }
   }
 
   function renderProjectDetail(p) {
@@ -1568,12 +1560,10 @@
     }
     if (empty) empty.hidden = true;
 
-    setHtmlAnimated(
-      tbody,
-      list
-        .map((s) => {
-          const models = (s.models || []).map((m) => m.model).join(" · ");
-          return `
+    const html = list
+      .map((s) => {
+        const models = (s.models || []).map((m) => m.model).join(" · ");
+        return `
         <tr tabindex="0" data-id="${escapeHtml(s.id)}">
           <td>
             <div class="title-cell" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</div>
@@ -1592,20 +1582,21 @@
           </td>
           <td class="num last-col">${escapeHtml(s.last_label || "—")}</td>
         </tr>`;
-        })
-        .join("")
-    );
+      })
+      .join("");
 
-    tbody.querySelectorAll("tr").forEach((tr) => {
-      const open = () => openDrawer(tr.dataset.id);
-      tr.addEventListener("click", open);
-      tr.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          open();
-        }
+    if (setHtmlAnimated(tbody, html)) {
+      tbody.querySelectorAll("tr").forEach((tr) => {
+        const open = () => openDrawer(tr.dataset.id);
+        tr.addEventListener("click", open);
+        tr.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
+        });
       });
-    });
+    }
 
     if (foot && moreBtn) {
       if (limit > 0 && all.length > limit) {
