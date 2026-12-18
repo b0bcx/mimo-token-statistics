@@ -1228,6 +1228,12 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 .hourly-chart.animate .hour-seg {
   transition: height 0.55s cubic-bezier(0.08, 0.82, 0.17, 1);
 }
+/* 点日期时换得快一些：0.55s 会追上你下一次点击，柱子在半途反复重来就显得在闪 */
+.hourly-chart.animate.quick .hour-bars,
+.hourly-chart.animate.quick .hour-seg {
+  transition-duration: 0.16s;
+  transition-timing-function: cubic-bezier(0.3, 0.7, 0.3, 1);
+}
 .hour-label {
   font-size: 9px;
   color: var(--text-3);
@@ -1775,6 +1781,20 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* ── Content swap ────────────────────────────────────────────
+   所有区域换成新数据时都走这一套：只做一次很短的浮起+淡入，
+   时长压在一次交互（约 100~200ms）之内，连续切换不会互相追尾。 */
+@keyframes swapIn {
+  from { opacity: 0.45; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+.swap-in {
+  animation: swapIn 0.18s cubic-bezier(0.22, 0.72, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .swap-in { animation: none; }
 }
 
 /* ── Loading skeleton ────────────────────────────────────── */
