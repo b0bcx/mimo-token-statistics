@@ -691,13 +691,21 @@ _FULL_ITEMS: Optional[List[Dict[str, Any]]] = None
 _FULL_META: Optional[Dict[str, Any]] = None
 _FULL_ITEMS_AT = 0.0
 _FULL_ITEMS_TTL = 180.0  # 一次全量扫描后，各时间范围共用内存结果
+_FULL_INDEX: Dict[str, int] = {}  # message id → _FULL_ITEMS 下标，增量刷新时用来原地覆盖
+_FULL_HWM = 0  # 已加载消息里最大的 time_created
+_FULL_LOADED_AT = 0.0  # 上次整库重读的时间
+_FULL_FULL_RELOAD = 1800.0  # 增量最多连用这么久，之后整库重算一次兜住历史删改
+_FULL_OVERLAP_MS = 15 * 60 * 1000  # 增量回读窗口：让上次还在流式中的消息被正确覆盖
 
 
 def reset_full_items() -> None:
-    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT
+    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT, _FULL_INDEX, _FULL_HWM, _FULL_LOADED_AT
     _FULL_ITEMS = None
     _FULL_META = None
     _FULL_ITEMS_AT = 0.0
+    _FULL_INDEX = {}
+    _FULL_HWM = 0
+    _FULL_LOADED_AT = 0.0
 
 
 def _load_session_meta() -> Dict[str, Any]:
@@ -753,9 +761,88 @@ def _parse_message_rows(rows) -> List[Dict[str, Any]]:
     return items
 
 
+def _meta_view(sessions: Dict[str, Dict[str, str]]) -> Dict[str, Tuple[str, str, str]]:
+    """session_id → (标题, 目录, 项目名)，避免逐条消息重复算 basename。"""
+    view: Dict[str, Tuple[str, str, str]] = {}
+    for sid, smeta in sessions.items():
+        directory = smeta.get("directory") or ""
+        if directory:
+            pname = os.path.basename(directory.rstrip("/\\")) or directory
+        else:
+            pname = "(未分配目录)"
+        view[sid] = (smeta.get("title") or sid[:16], directory, pname)
+    return view
+
+
+def _item_from_row(r, view, first_parts: Dict[str, int]) -> Optional[Dict[str, Any]]:
+    parsed = parse_tokens(r["data"], int(r["time_created"] or 0))
+    if not parsed:
+        return None
+    sid = r["session_id"] or ""
+    title, directory, pname = view.get(sid) or ("", "", "(未分配目录)")
+    item = {
+        "_id": r["id"],
+        "session_id": sid,
+        "title": title or sid[:16],
+        "directory": directory,
+        "project_name": pname,
+        "time": parsed["msg_time"] or int(r["time_created"] or 0),
+        **parsed,
+    }
+    fill_speed(item, first_parts.get(r["id"]))
+    return item
+
+
+def _refresh_full_items_incremental() -> bool:
+    """只补高水位之后（含一小段重叠）的消息，按 id 原地覆盖。返回 False 表示要整库重读。"""
+    global _FULL_ITEMS, _FULL_META, _FULL_INDEX, _FULL_HWM
+    since = max(0, _FULL_HWM - _FULL_OVERLAP_MS)
+    conn = open_db()
+    try:
+        c = conn.cursor()
+        c.execute(
+            "SELECT id, session_id, data, time_created FROM message "
+            "WHERE time_created >= ? AND json_extract(data, '$.role') = 'assistant' "
+            "ORDER BY time_created",
+            (since,),
+        )
+        rows = c.fetchall()
+        first_parts = first_part_times(conn, start_ms=since)
+        meta = _load_session_meta()
+    finally:
+        conn.close()
+
+    load_prices()
+    view = _meta_view(meta["sessions"])
+    added = 0
+    hwm = _FULL_HWM
+    for r in rows:
+        item = _item_from_row(r, view, first_parts)
+        if item is None:
+            continue
+        hwm = max(hwm, int(r["time_created"] or 0))
+        pos = _FULL_INDEX.get(item["_id"])
+        if pos is None:
+            _FULL_INDEX[item["_id"]] = len(_FULL_ITEMS)
+            _FULL_ITEMS.append(item)
+            added += 1
+        else:
+            _FULL_ITEMS[pos] = item
+    if added:
+        _FULL_ITEMS.sort(key=lambda x: x["time"])
+        _FULL_INDEX = {it["_id"]: i for i, it in enumerate(_FULL_ITEMS)}
+    _FULL_META = meta
+    _FULL_HWM = hwm
+    return True
+
+
 def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
-    """全量 assistant token 行（带内存缓存，供各 range 复用）。"""
-    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT
+    """全量 assistant token 行（带内存缓存，供各 range 复用）。
+
+    过期后先增量补新消息（消息基本只增不改），只有首次加载、
+    显式清空、或增量连续用了半小时才整库重读一次。
+    """
+    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT, _FULL_INDEX, _FULL_HWM, _FULL_LOADED_AT
     now = time.time()
     if (
         not force
@@ -764,6 +851,20 @@ def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
         and now - _FULL_ITEMS_AT < _FULL_ITEMS_TTL
     ):
         return _FULL_ITEMS
+
+    need_full = (
+        force
+        or _FULL_ITEMS is None
+        or _FULL_META is None
+        or now - _FULL_LOADED_AT > _FULL_FULL_RELOAD
+    )
+    if not need_full:
+        try:
+            _refresh_full_items_incremental()
+            _FULL_ITEMS_AT = now
+            return _FULL_ITEMS
+        except (sqlite3.Error, KeyError):
+            pass  # 增量失败就退回整库重读
 
     conn = open_db()
     try:
@@ -789,34 +890,22 @@ def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
         conn.close()
 
     load_prices()
-    sessions = meta["sessions"]
+    view = _meta_view(meta["sessions"])
     items: List[Dict[str, Any]] = []
+    hwm = 0
     for r in rows:
-        parsed = parse_tokens(r["data"], int(r["time_created"] or 0))
-        if not parsed:
+        item = _item_from_row(r, view, first_parts)
+        if item is None:
             continue
-        tc = parsed["msg_time"] or int(r["time_created"] or 0)
-        sid = r["session_id"] or ""
-        smeta = sessions.get(sid) or {}
-        directory = smeta.get("directory") or ""
-        if directory:
-            pname = os.path.basename(directory.rstrip("/\\")) or directory
-        else:
-            pname = "(未分配目录)"
-        item = {
-            "session_id": sid,
-            "title": smeta.get("title") or sid[:16],
-            "directory": directory,
-            "project_name": pname,
-            "time": tc,
-            **parsed,
-        }
-        fill_speed(item, first_parts.get(r["id"]))
+        hwm = max(hwm, int(r["time_created"] or 0))
         items.append(item)
     items.sort(key=lambda x: x["time"])
     _FULL_ITEMS = items
     _FULL_META = meta
+    _FULL_INDEX = {it["_id"]: i for i, it in enumerate(items)}
+    _FULL_HWM = hwm
     _FULL_ITEMS_AT = now
+    _FULL_LOADED_AT = now
     return items
 
 
@@ -2760,10 +2849,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/refresh":
                 cache_clear()
-                global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT
-                _FULL_ITEMS = None
-                _FULL_META = None
-                _FULL_ITEMS_AT = 0.0
+                reset_full_items()
                 self._json({"ok": True, "cleared": True})
                 return
 
