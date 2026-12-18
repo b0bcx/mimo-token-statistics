@@ -1589,6 +1589,10 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 .modal-scope .scope-day {
   color: var(--text-3);
 }
+.modal-scope .scope-sep {
+  color: var(--text-3);
+  opacity: 0.6;
+}
 .modal-head .btn.icon { flex-shrink: 0; width: 32px; height: 32px; }
 .modal-body {
   padding: 16px 18px 22px;

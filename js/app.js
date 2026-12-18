@@ -1652,20 +1652,22 @@
       if (title) title.textContent = d.title || id;
       if (sub) sub.textContent = d.directory || id;
       if (scope) {
-        const span =
-          d.first_req_label && d.last_req_label
-            ? d.first_req_label === d.last_req_label
-              ? d.first_req_label
-              : `${d.first_req_label} 至 ${d.last_req_label}`
-            : "";
-        const parts = [
-          `<span class="scope-tag">会话累计</span>`,
-          span ? `<span>${escapeHtml(span)}</span>` : "",
+        const created = d.first_req_label || "";
+        const latest = d.last_req_label || "";
+        const sentences = [
+          created && latest
+            ? created === latest
+              ? `自创建 ${created} 至今`
+              : `自创建 ${created} 至今 ${latest}`
+            : "自创建至今的累计",
           scopeDay && dayRow
-            ? `<span class="scope-day">你点进来的那一天 ${escapeHtml(scopeDay)}：${formatTok(dayRow.tokens)} · ${exact(dayRow.turns)} 次 · ${escapeHtml(costLabel(dayRow))}</span>`
+            ? `你点进来的那一天 ${scopeDay}：${formatTok(dayRow.tokens)} · ${exact(dayRow.turns)} 次 · ${escapeHtml(costLabel(dayRow))}`
             : "",
         ];
-        scope.innerHTML = parts.filter(Boolean).join("");
+        scope.innerHTML = sentences
+          .filter(Boolean)
+          .map((s, i) => `<span class="${i ? "scope-day" : ""}">${escapeHtml(s)}</span>`)
+          .join(`<span class="scope-sep">·</span>`);
       }
       if (kpis) {
         const t = d.totals;
