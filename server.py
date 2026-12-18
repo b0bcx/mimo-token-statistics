@@ -561,9 +561,12 @@ def first_part_times(
                 (session_id,),
             )
         elif start_ms or end_ms:
+            # part 表只在 message_id 上有索引，按 time_created 过滤会退化成全表扫描（31 万行约 0.8~1.2s）；
+            # 改成先用 message 的索引挑出候选 id，再走 part_message_id_id_idx 取值（约 0.1s）
             c.execute(
-                "SELECT message_id, MIN(time_created) FROM part "
-                "WHERE time_created >= ? AND time_created < ? GROUP BY message_id",
+                "SELECT message_id, MIN(time_created) FROM part WHERE message_id IN "
+                "(SELECT id FROM message WHERE time_created >= ? AND time_created < ?) "
+                "GROUP BY message_id",
                 (start_ms or 0, end_ms or 9_999_999_999_999),
             )
         else:
@@ -634,13 +637,15 @@ def pack_speed(st: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _hour_io(hm: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
-    """一小时内各模型的入/出/缓存合计（供时段详情面板）。"""
+    """一小时内各模型的入/出/缓存/费用合计（供时段详情面板）。"""
     h_in = h_out = h_cr = h_cw = 0
+    h_cost = 0.0
     for st in hm.values():
         h_in += st.get("input", 0)
         h_out += st.get("output", 0) + st.get("reasoning", 0)
         h_cr += st.get("cache_read", 0)
         h_cw += st.get("cache_write", 0)
+        h_cost += st.get("cost", 0.0) or 0.0
     return {
         "input": h_in,
         "output": h_out,
@@ -648,6 +653,8 @@ def _hour_io(hm: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         "cache_read": h_cr,
         "cache_write": h_cw,
         "cache_hit": cache_hit_rate(h_cr, h_cw, h_in),
+        "cost": round(h_cost, 6),
+        "cost_fmt": format_money(h_cost),
     }
 
 
@@ -1920,52 +1927,64 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
     t_cost = 0.0
     gstat: Dict[str, Any] = {}
 
+    spans = []
     for ds in dates[:32]:  # 防过多
         try:
             day = datetime.strptime(ds, "%Y-%m-%d")
         except ValueError:
             continue
         start = int(day.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
-        end = start + 86400 * 1000
-        conn = open_db()
-        try:
+        spans.append((start, start + 86400 * 1000))
+
+    conn = open_db()
+    try:
+        # 多天共用一次查询：跨度取首尾，避免按天重复扫 part 表
+        first_parts = (
+            first_part_times(
+                conn,
+                start_ms=min(s for s, _ in spans),
+                end_ms=max(e for _, e in spans),
+            )
+            if spans
+            else {}
+        )
+        for start, end in spans:
             c = conn.cursor()
             c.execute(
                 "SELECT id, data, time_created FROM message WHERE time_created >= ? AND time_created < ?",
                 (start, end),
             )
             rows = c.fetchall()
-            first_parts = first_part_times(conn, start_ms=start, end_ms=end)
-        finally:
-            conn.close()
-        for mid, raw, tcreated in rows:
-            parsed = parse_tokens(raw, int(tcreated or 0))
-            if not parsed:
-                continue
-            tc = parsed["msg_time"] or int(tcreated or 0)
-            if tc < start or tc >= end:
-                continue
-            it = {
-                "time": tc,
-                **parsed,
-            }
-            fill_speed(it, first_parts.get(mid))
-            h = datetime.fromtimestamp(tc / 1000).hour
-            hour_tokens[h] += it["total"]
-            hour_turns[h] += 1
-            bump_mstat(hour_models[h][it["model"]], it, it["total"])
-            bump_speed(hour_models[h][it["model"]], it)
-            bump_speed(hour_spd[h], it)
-            bump_mstat(day_model_tot[it["model"]], it, it["total"])
-            bump_speed(day_model_tot[it["model"]], it)
-            bump_speed(gstat, it)
-            total += it["total"]
-            turns_n += 1
-            t_in += it["input"]
-            t_out += it["output"] + it["reasoning"]
-            t_cr += it["cache_read"]
-            t_cw += it["cache_write"]
-            t_cost += it.get("cost") or 0.0
+            for mid, raw, tcreated in rows:
+                parsed = parse_tokens(raw, int(tcreated or 0))
+                if not parsed:
+                    continue
+                tc = parsed["msg_time"] or int(tcreated or 0)
+                if tc < start or tc >= end:
+                    continue
+                it = {
+                    "time": tc,
+                    **parsed,
+                }
+                fill_speed(it, first_parts.get(mid))
+                h = datetime.fromtimestamp(tc / 1000).hour
+                hour_tokens[h] += it["total"]
+                hour_turns[h] += 1
+                bump_mstat(hour_models[h][it["model"]], it, it["total"])
+                bump_speed(hour_models[h][it["model"]], it)
+                bump_speed(hour_spd[h], it)
+                bump_mstat(day_model_tot[it["model"]], it, it["total"])
+                bump_speed(day_model_tot[it["model"]], it)
+                bump_speed(gstat, it)
+                total += it["total"]
+                turns_n += 1
+                t_in += it["input"]
+                t_out += it["output"] + it["reasoning"]
+                t_cr += it["cache_read"]
+                t_cw += it["cache_write"]
+                t_cost += it.get("cost") or 0.0
+    finally:
+        conn.close()
 
     model_tot: Dict[str, int] = defaultdict(int)
     for st_list in hour_models:
