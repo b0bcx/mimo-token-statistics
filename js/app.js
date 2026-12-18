@@ -1657,8 +1657,8 @@
         const sentences = [
           created && latest
             ? created === latest
-              ? `自创建 ${created} 至今`
-              : `自创建 ${created} 至今 ${latest}`
+              ? `创建于 ${created}，至今`
+              : `创建于 ${created}，至今 ${latest}`
             : "自创建至今的累计",
           scopeDay && dayRow
             ? `你点进来的那一天 ${scopeDay}：${formatTok(dayRow.tokens)} · ${exact(dayRow.turns)} 次 · ${escapeHtml(costLabel(dayRow))}`
