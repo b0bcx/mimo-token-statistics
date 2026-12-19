@@ -237,15 +237,16 @@
     return money(cost / turns);
   }
 
-  // 「¥14.39 / ¥0.12」的统一写法：次均只降字号、不换颜色，斜杠跟着它一起缩小形成配对
-  function costWithAvg(obj) {
-    return escapeHtml(costText(obj)) + avgSpan(obj);
+  // 「¥14.39 / ¥0.12」的统一写法：外层行里次均降一号字号，hover 弹窗里保持原字号
+  function costWithAvg(obj, small = true) {
+    return escapeHtml(costText(obj)) + avgSpan(obj, small);
   }
 
   // 次均那半个片段（含斜杠），供各类模板复用
-  function avgSpan(obj) {
+  function avgSpan(obj, small = true) {
     const avg = avgCost(obj);
-    return avg ? ` <span class="cost-sub">/ ${avg}</span>` : "";
+    if (!avg) return "";
+    return small ? ` <span class="cost-sub">/ ${avg}</span>` : ` / ${avg}`;
   }
 
   // 速度/首字是逐请求中位数，跨时段/跨天合并时按采样数加权，得到整体近似值
@@ -666,7 +667,7 @@
         return `
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
-          <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d)}</strong></div>
+          <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d, false)}</strong></div>
           <div class="tt-row"><span>预估速度 / 首字</span><strong>${formatTps(d.tps)} · ${formatMs(d.ttft_ms)}</strong></div>
           <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
           <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(d.input)} / ${formatTok(d.output)} / ${formatTok(d.cache)}</strong></div>
@@ -729,7 +730,7 @@
     return `
       <div class="hc-title">${escapeHtml(d.model || "")}</div>
       <div class="hc-row"><span>消耗</span><strong>${formatTok(tokens)}（${exact(tokens)}）</strong></div>
-      <div class="hc-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d)}</strong></div>
+      <div class="hc-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d, false)}</strong></div>
       ${tps ? `<div class="hc-row"><span>预估速度 / 首字</span><strong>${formatTps(tps)} · ${formatMs(d.ttft_ms)}</strong></div>` : ""}
       ${turns ? `<div class="hc-row"><span>请求 / 次均</span><strong>${exact(turns)} 次/${formatTok(tokens / turns)}</strong></div>` : ""}
       <div class="hc-row"><span>入/出/缓存</span><strong>${formatTok(Number(d.input) || 0)} / ${formatTok(Number(d.output) || 0)} / ${formatTok(Number(d.cache) || 0)}</strong></div>
@@ -1026,7 +1027,7 @@
       return `
         <div class="tt-title">${String(h).padStart(2, "0")}:00</div>
         <div class="tt-row"><span>消耗</span><strong>${formatTok(item.tokens)}（${exact(item.tokens)}）</strong></div>
-        <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(item)}</strong></div>
+        <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(item, false)}</strong></div>
         <div class="tt-row"><span>预估速度 / 首字</span><strong>${formatTps(item.tps)} · ${formatMs(item.ttft_ms)}</strong></div>
         <div class="tt-row"><span>请求 / 次均</span><strong>${exact(item.turns)} 次/${item.avg_fmt || formatTok(item.turns ? item.tokens / item.turns : 0)}</strong></div>
         <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(tin)} / ${formatTok(tout)} / ${formatTok(tcache)}</strong></div>
@@ -1409,7 +1410,7 @@
           name: m.model,
           metaHtml: rankMetaHtml(m.fmt, m.share, m),
           pct: m.share,
-          sub: `${m.turns} 次/${m.avg_fmt} · ${formatTps(m.tps)} · 首字 ${formatMs(m.ttft_ms)}`,
+          sub: `${m.turns} 次/${m.avg_fmt} · 首字 ${formatMs(m.ttft_ms)}`,
           fillClass: `model-${i % 4}`,
           id: m.model,
           kind: "model",
@@ -1474,7 +1475,7 @@
           name: p.name,
           metaHtml: rankMetaHtml(p.fmt, p.share, p),
           pct: p.share,
-          sub: `${p.sessions} 会话 · ${p.turns} 轮 · ${formatTps(p.tps)}${p.path ? " · " + shortPath(p.path) : ""}`,
+          sub: `${p.sessions} 会话 · ${p.turns} 轮${p.path ? " · " + shortPath(p.path) : ""}`,
           id: p.name,
           kind: "project",
           open,
