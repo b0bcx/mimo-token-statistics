@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>今日成本</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; color: var(--text);
+      font-family: var(--font); font-size: 12px; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    #root { width: 100%; height: 100%; }
+
+    /* Capsule */
+    .pill {
+      display: inline-flex; align-items: center; gap: 9px;
+      width: max-content; height: 38px; padding: 0 7px 0 14px;
+      white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .pill-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft); flex-shrink: 0;
+    }
+    .pill-label { font-size: 11.5px; font-weight: 550; color: var(--text-3); }
+    .pill-val { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+    .pill-delta { font-size: 11px; font-weight: 600; }
+    .pill-delta.up { color: var(--red); }
+    .pill-delta.down { color: var(--green); }
+    .pill-delta.flat { color: var(--text-3); }
+    .pill-btn {
+      flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; color: var(--accent);
+      background: var(--accent-soft); border: 0; cursor: pointer;
+      transition: background 0.14s, transform 0.1s;
+    }
+    .pill-btn:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+    .pill-btn:active { transform: scale(0.97); }
+
+    /* Expanded panel */
+    .win { display: flex; flex-direction: column; height: 100%; padding: 12px 14px 11px; gap: 9px; }
+    .win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .win-title-wrap { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .win-title { font-size: 12.5px; font-weight: 650; color: var(--text); white-space: nowrap; }
+    .win-total { font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .btn-flat {
+      height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
+      font-size: 11px; font-weight: 550; color: var(--text-3); background: var(--surface-2);
+      cursor: pointer; transition: color 0.14s, background 0.14s;
+    }
+    .btn-flat:hover { color: var(--text); background: var(--surface-3); }
+
+    .chart {
+      flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 2px;
+      padding: 4px 2px 0;
+    }
+    .bar-col {
+      flex: 1; min-width: 0; height: 100%;
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      gap: 3px; position: relative;
+    }
+    .bar {
+      width: 100%; max-width: 12px; border-radius: 3px 3px 2px 2px;
+      background: color-mix(in srgb, var(--accent) 34%, transparent);
+      transition: height 0.2s ease;
+    }
+    .bar.now { background: var(--accent); }
+    .bar.peak { background: var(--red); }
+    .bar-col:hover .bar { background: var(--accent); }
+    .bar-x { font-size: 8.5px; color: var(--text-3); height: 10px; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .stat {
+      padding: 6px 8px; border-radius: 9px;
+      background: color-mix(in srgb, var(--surface-2) 56%, transparent);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .stat-l { font-size: 9.5px; color: var(--text-3); font-weight: 550; }
+    .stat-v {
+      font-size: 12px; font-weight: 700; color: var(--text);
+      font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .stat-v.up { color: var(--red); }
+    .stat-v.down { color: var(--green); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    (() => {
+      "use strict";
+      const root = document.getElementById("root");
+      let expanded = false;
+      let today = null;      // 今天按小时
+      let days = null;       // 今天 + 昨天
+      let overview = null;
+      let lastSig = "";
+      let loading = false;
+
+      function fmtMoney(v) { return MimoPlugin.utils.formatMoney(Number(v) || 0); }
+
+      function deltaText(now, prev) {
+        if (!Number.isFinite(now) || !Number.isFinite(prev) || prev <= 0) return { text: "—", cls: "flat" };
+        const pct = ((now - prev) / prev) * 100;
+        if (Math.abs(pct) < 0.5) return { text: "持平", cls: "flat" };
+        return pct > 0
+          ? { text: `昨 +${pct.toFixed(0)}%`, cls: "up" }
+          : { text: `昨 ${pct.toFixed(0)}%`, cls: "down" };
+      }
+
+      function summary() {
+        const now = new Date();
+        const hourIdx = now.getHours();
+        const buckets = today?.buckets || [];
+        const vals = buckets.map((b) => Number(b.value) || 0);
+        const todayCost = vals.reduce((a, b) => a + b, 0);
+        const peak = vals.reduce((m, v, i) => (v > m.v ? { v, i } : m), { v: 0, i: -1 });
+
+        // 昨天 + 今天两天，取前一天同小时累计
+        const db = days?.buckets || [];
+        const prevVal = db.length > 1 ? Number(db[db.length - 2]?.value) || 0 : 0;
+        const todayVal = db.length ? Number(db[db.length - 1]?.value) || 0 : todayCost;
+
+        // 昨天同期：昨天的整天值按当前小时比例折算，白天跟全天比会显得偏少
+        const elapsed = Math.max(1, hourIdx + 1);
+        const prevSame = prevVal * (elapsed / 24);
+        // 与「昨天同期」保持同一口径，否则两个数会互相打架
+        const delta = deltaText(todayCost, prevSame);
+
+        return {
+          buckets, vals, todayCost, peak, hourIdx, delta, prevSame,
+          turns: overview?.totals?.turns || 0,
+          tokensFmt: MimoPlugin.utils.formatTokens(overview?.totals?.tokens || 0),
+          todayVal,
+        };
+      }
+
+      function renderPill() {
+        const s = summary();
+        root.innerHTML = `
+          <div class="pill" title="点击展开今日成本">
+            <span class="pill-dot"></span>
+            <span class="pill-label">今日</span>
+            <span class="pill-val">${today ? fmtMoney(s.todayCost) : "…"}</span>
+            <span class="pill-delta ${s.delta.cls}">${s.delta.text}</span>
+            <button type="button" class="pill-btn" id="btn-exp">展开 ↗</button>
+          </div>`;
+        document.getElementById("btn-exp")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.expand();
+        });
+      }
+
+      function renderWin() {
+        const s = summary();
+        const max = Math.max(0.0001, ...s.vals);
+        const bars = s.buckets
+          .map((b, i) => {
+            const v = Number(b.value) || 0;
+            const h = v > 0 ? Math.max(3, Math.round((v / max) * 100)) : 2;
+            const cls = [i === s.hourIdx ? "now" : "", i === s.peak.i && v > 0 ? "peak" : ""].filter(Boolean).join(" ");
+            const label = i % 6 === 0 || i === 23 ? b.key : "";
+            return `<div class="bar-col" title="${b.key} · ${b.value_fmt || fmtMoney(v)}">
+              <div class="bar ${cls}" style="height:${h}%"></div>
+              <div class="bar-x">${label}</div>
+            </div>`;
+          })
+          .join("");
+
+        const deltaCls = s.delta.cls === "up" ? "up" : s.delta.cls === "down" ? "down" : "";
+        root.innerHTML = `
+          <div class="win">
+            <div class="win-head">
+              <div class="win-title-wrap">
+                <span class="win-title">今日成本</span>
+                <span class="win-total">${fmtMoney(s.todayCost)}</span>
+              </div>
+              <button type="button" class="btn-flat" id="btn-col">收起</button>
+            </div>
+            <div class="chart">${bars}</div>
+            <div class="stats">
+              <div class="stat">
+                <span class="stat-l">昨天同期</span>
+                <span class="stat-v">${fmtMoney(s.prevSame)}</span>
+              </div>
+              <div class="stat">
+                <span class="stat-l">较昨天</span>
+                <span class="stat-v ${deltaCls}">${s.delta.text}</span>
+              </div>
+              <div class="stat">
+                <span class="stat-l">峰值小时</span>
+                <span class="stat-v">${s.peak.i >= 0 ? String(s.peak.i).padStart(2, "0") + " 时" : "—"}</span>
+              </div>
+            </div>
+            <div class="stats">
+              <div class="stat">
+                <span class="stat-l">今日请求</span>
+                <span class="stat-v">${s.turns}</span>
+              </div>
+              <div class="stat">
+                <span class="stat-l">今日消耗</span>
+                <span class="stat-v">${s.tokensFmt}</span>
+              </div>
+              <div class="stat">
+                <span class="stat-l">最近 1 小时</span>
+                <span class="stat-v">${fmtMoney(s.vals[s.hourIdx] || 0)}</span>
+              </div>
+            </div>
+          </div>`;
+        document.getElementById("btn-col")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.collapse();
+        });
+      }
+
+      function render(force = false) {
+        const sig = (expanded ? "1|" : "0|") + JSON.stringify(today) + "|" + JSON.stringify(days) + "|" + JSON.stringify(overview?.totals || null);
+        if (!force && sig === lastSig) return;
+        lastSig = sig;
+        if (expanded) renderWin();
+        else renderPill();
+      }
+
+      async function load() {
+        if (loading) return;
+        loading = true;
+        try {
+          const [h, d, ov] = await Promise.all([
+            MimoPlugin.getTimeseries({ metric: "cost", group: "hour", days: 1, limit: 24, fill: true }),
+            MimoPlugin.getTimeseries({ metric: "cost", group: "day", days: 2, limit: 2, fill: true }),
+            MimoPlugin.getOverview({ range: "today" }),
+          ]);
+          if (h?.ok) today = h;
+          if (d?.ok) days = d;
+          if (ov?.ok) overview = ov;
+        } catch (_) {}
+        loading = false;
+        render();
+      }
+
+      // 顶层就监听：host:init 还没回来时点开也不会漏事件
+      MimoPlugin.on("expand", ({ expanded: ex }) => {
+        expanded = !!ex;
+        render();
+      });
+
+      renderPill();
+      MimoPlugin.ready().then(async (ctx) => {
+        expanded = !!ctx?.expanded;
+        render(true);
+        await load();
+        MimoPlugin.on("data:update", () => load());
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.3.6"
+VERSION = "1.3.7"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -2907,6 +2907,9 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
     permissions = _normalize_permissions(_pick("permissions", None))
     default_position = _normalize_default_position(_pick("default_position", None))
     expand_on_click = bool(_pick("expand_on_click", False)) and expanded_size is not None
+    collapse_anchor = str(_pick("collapse_anchor", "pointer")).strip().lower()
+    if collapse_anchor not in ("pointer", "corner", "restore"):
+        collapse_anchor = "pointer"
     try:
         refresh_interval = int(_pick("refresh_interval", 15))
     except (TypeError, ValueError):
@@ -2944,6 +2947,7 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         "expanded_size": expanded_size,
         "collapsed_size": collapsed_size,
         "expand_on_click": expand_on_click,
+        "collapse_anchor": collapse_anchor,
         "default_position": default_position,
         "refresh_interval": refresh_interval,
         "permissions": permissions,

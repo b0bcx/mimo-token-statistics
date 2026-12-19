@@ -45,6 +45,7 @@
   };
 
   const mounted = new Map(); // pluginId -> record
+  let mountSeq = 0; // 同批挂载时错峰摆放位置，避免互相看不见
   const apiCache = new Map(); // url -> { ts, promise }
   let stageEl = null;
   let dragShieldEl = null;
@@ -188,6 +189,16 @@
     const { minTop } = getViewportMetrics();
     const clamped = clampPos(x, y, w, h, minTop);
     rec.pos = clamped;
+    // 记住展开态的外框，收起时 corner 模式要以它的右下角为锚
+    if (rec.expanded) {
+      const exp = rec.manifest.expanded_size;
+      rec.expandedBox = {
+        left: clamped.x,
+        top: clamped.y,
+        width: typeof exp?.width === "number" ? exp.width : w,
+        height: typeof exp?.height === "number" ? exp.height : h,
+      };
+    }
     rec.shell.style.left = clamped.x + "px";
     rec.shell.style.top = clamped.y + "px";
     rec.shell.style.right = "auto";
@@ -207,13 +218,14 @@
 
     let cursorOffset = defPos.offsetY ?? 20;
     const gap = 12;
-    for (const other of mounted.values()) {
-      if (other === rec || !other.shell.isConnected || other.shell.hidden) continue;
-      if (other.manifest.default_position?.anchor === anchor) {
-        const oh = other.shell.getBoundingClientRect().height || other.lastHeight || 48;
-        const oOff = other.manifest.default_position?.offsetY ?? 20;
-        cursorOffset = Math.max(cursorOffset, oOff + oh + gap);
-      }
+    // 同一锚点的组件按挂载顺序从下往上摞，否则新插件会直接叠在已有的上面
+    const sameAnchor = [...mounted.values()].filter(
+      (o) => o.manifest.default_position?.anchor === anchor && o.shell.isConnected && !o.shell.hidden
+    );
+    const myIdx = sameAnchor.indexOf(rec);
+    for (let i = 0; i < myIdx; i++) {
+      const oh = sameAnchor[i].shell.getBoundingClientRect().height || sameAnchor[i].lastHeight || 48;
+      cursorOffset += oh + gap;
     }
 
     const ox = defPos.offsetX ?? 18;
@@ -448,16 +460,23 @@
           });
           const place = () => {
             const { w, h } = size();
-            // 收起后贴在鼠标处：胶囊右端对齐点击位置，手边就是「多曲线」那种按钮
+            // 收起锚点由 manifest.collapse_anchor 决定：
+            //   pointer —— 组件中心停在鼠标中心（速度球这类）
+            //   corner  —— 小矩形右下角与展开时的大矩形右下角重合（趋势胶囊这类）
+            //   restore —— 回到展开前的位置（预算卡片这类）
+            const mode = rec.manifest.collapse_anchor || "pointer";
             let targetPos;
-            if (anchor) {
-              targetPos = clampPos(anchor.x - w, anchor.y - h / 2, w, h, getViewportMetrics().minTop);
+            if (mode === "corner" && rec.expandedBox) {
+              const eb = rec.expandedBox;
+              targetPos = clampPos(eb.left + eb.width - w, eb.top + eb.height - h, w, h, getViewportMetrics().minTop);
+            } else if (mode !== "restore" && anchor) {
+              targetPos = clampPos(anchor.x - w / 2, anchor.y - h / 2, w, h, getViewportMetrics().minTop);
             } else if (!rec.expandedDragged && Number.isFinite(rx) && Number.isFinite(ry)) {
               targetPos = clampPos(rx, ry, w, h, getViewportMetrics().minTop);
             } else {
               targetPos = clampPos(collapsedTarget.x, collapsedTarget.y, w, h, getViewportMetrics().minTop);
             }
-            applyPosition(rec, targetPos.x, targetPos.y, !!anchor);
+            applyPosition(rec, targetPos.x, targetPos.y, !!anchor && mode !== "restore");
             return { w, h };
           };
           const { w, h } = place();
@@ -787,7 +806,9 @@
     if (rec.pos) {
       applyPosition(rec, rec.pos.x, rec.pos.y, false);
     } else {
-      requestAnimationFrame(() => computeDefaultPosition(rec));
+      // 同一批插件都还没定位时，让它们错峰算位置，否则会互相看不见、挤在同一个点上
+      const delay = (mountSeq++ % 8) * 45;
+      setTimeout(() => computeDefaultPosition(rec), delay);
     }
 
     shell.addEventListener("pointerdown", () => {

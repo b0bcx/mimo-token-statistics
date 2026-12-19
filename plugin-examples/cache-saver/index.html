@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>缓存收益</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; color: var(--text);
+      font-family: var(--font); font-size: 12px; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    #root { width: 100%; height: 100%; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 9px;
+      width: max-content; height: 38px; padding: 0 7px 0 14px;
+      white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .pill-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); flex-shrink: 0;
+    }
+    .pill-label { font-size: 11.5px; font-weight: 550; color: var(--text-3); }
+    .pill-val { font-size: 13.5px; font-weight: 700; color: var(--green); letter-spacing: -0.02em; }
+    .pill-sub { font-size: 11px; font-weight: 550; color: var(--text-3); }
+    .pill-btn {
+      flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; color: var(--green);
+      background: color-mix(in srgb, var(--green) 14%, transparent); border: 0; cursor: pointer;
+      transition: background 0.14s, transform 0.1s;
+    }
+    .pill-btn:hover { background: color-mix(in srgb, var(--green) 22%, transparent); }
+    .pill-btn:active { transform: scale(0.97); }
+
+    .win { display: flex; flex-direction: column; height: 100%; padding: 12px 14px 11px; gap: 9px; }
+    .win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .win-title { font-size: 12.5px; font-weight: 650; color: var(--text); }
+    .win-sub { font-size: 10.5px; color: var(--text-3); }
+    .btn-flat {
+      height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
+      font-size: 11px; font-weight: 550; color: var(--text-3); background: var(--surface-2);
+      cursor: pointer; transition: color 0.14s, background 0.14s;
+    }
+    .btn-flat:hover { color: var(--text); background: var(--surface-3); }
+
+    .hero {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px;
+      background: color-mix(in srgb, var(--green) 8%, transparent);
+    }
+    .hero-l { font-size: 10.5px; color: var(--text-3); font-weight: 550; }
+    .hero-v { font-size: 19px; font-weight: 750; letter-spacing: -0.03em; color: var(--green); font-variant-numeric: tabular-nums; }
+
+    .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+    .row { display: flex; flex-direction: column; gap: 2px; }
+    .row-top {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .row-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .row-val { font-weight: 650; color: var(--green); flex-shrink: 0; }
+    .row-meta { font-size: 10px; color: var(--text-3); }
+    .empty { flex: 1; display: grid; place-items: center; color: var(--text-3); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    (() => {
+      "use strict";
+      const root = document.getElementById("root");
+      let expanded = false;
+      let overview = null;
+      let prices = null;
+      let lastSig = "";
+
+      // 命中缓存省下的钱 = 命中 tokens ×（输入单价 − 缓存命中单价）
+      function priceGap(model) {
+        const list = prices?.available || [];
+        const hit =
+          list.find((a) => a.model === model) ||
+          list.find((a) => (a.model || "").toLowerCase() === (model || "").toLowerCase());
+        const input = hit?.unit_price?.input;
+        const read = hit?.unit_price?.cache_read || 0;
+        if (typeof input !== "number" || input <= 0) return 0;
+        return Math.max(0, input - (typeof read === "number" ? read : 0));
+      }
+
+      function rows() {
+        const models = (overview?.by_model || []).filter((m) => m && m.cache > 0);
+        return models
+          .map((m) => {
+            const gap = priceGap(m.model);
+            const saving = gap > 0 ? (m.cache / 1e6) * gap : 0;
+            return {
+              model: m.model,
+              cache: m.cache,
+              hit: m.cache_hit || 0,
+              gap,
+              saving,
+              cost: m.cost || 0,
+            };
+          })
+          .filter((x) => x.saving > 0)
+          .sort((a, b) => b.saving - a.saving);
+      }
+
+      function totalSaving(list) {
+        return list.reduce((a, b) => a + b.saving, 0);
+      }
+
+      function fmtTok(v) {
+        const n = Number(v) || 0;
+        if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
+        if (n >= 1e4) return (n / 1e4).toFixed(1) + " 万";
+        return Math.round(n).toLocaleString();
+      }
+
+      function renderPill() {
+        const list = rows();
+        const total = totalSaving(list);
+        root.innerHTML = `
+          <div class="pill" title="点击展开缓存收益">
+            <span class="pill-dot"></span>
+            <span class="pill-label">缓存省</span>
+            <span class="pill-val">${list.length ? MimoPlugin.utils.formatMoney(total) : "…"}</span>
+            ${list[0] ? `<span class="pill-sub">命中 ${list[0].hit}%</span>` : ""}
+            <button type="button" class="pill-btn" id="btn-exp">明细 ↗</button>
+          </div>`;
+        document.getElementById("btn-exp")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.expand();
+        });
+      }
+
+      function renderWin() {
+        const list = rows().slice(0, 4);
+        const total = totalSaving(list);
+        const rowsHtml = list.length
+          ? list
+              .map((x) => `
+                <div class="row">
+                  <div class="row-top">
+                    <span class="row-name">${x.model}</span>
+                    <span class="row-val">省 ${MimoPlugin.utils.formatMoney(x.saving)}</span>
+                  </div>
+                  <div class="row-top">
+                    <span class="row-meta">命中 ${fmtTok(x.cache)} · 命中率 ${x.hit}%</span>
+                    <span class="row-meta">命中价比输入价便宜 ¥${x.gap.toFixed(2)} / 1M</span>
+                  </div>
+                </div>`)
+              .join("")
+          : `<div class="empty">暂无可算收益：模型还没配输入单价，或近 7 天没有缓存命中</div>`;
+
+        root.innerHTML = `
+          <div class="win">
+            <div class="win-head">
+              <div>
+                <div class="win-title">缓存收益</div>
+                <div class="win-sub">近 7 天 · 命中 tokens ×（输入价 − 命中价）</div>
+              </div>
+              <button type="button" class="btn-flat" id="btn-col">收起</button>
+            </div>
+            <div class="hero">
+              <span class="hero-l">合计少花</span>
+              <span class="hero-v">${list.length ? MimoPlugin.utils.formatMoney(total) : "—"}</span>
+            </div>
+            <div class="rows">${rowsHtml}</div>
+          </div>`;
+        document.getElementById("btn-col")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.collapse();
+        });
+      }
+
+      function render() {
+        const sig = (expanded ? "1|" : "0|") + JSON.stringify(overview?.by_model || null) + "|" + (prices ? "p" : "n");
+        if (sig === lastSig) return;
+        lastSig = sig;
+        if (expanded) renderWin();
+        else renderPill();
+      }
+
+      async function load() {
+        try {
+          const [ov, pr] = await Promise.all([MimoPlugin.getOverview({ range: "7" }), MimoPlugin.getPrices()]);
+          if (ov?.ok) overview = ov;
+          if (pr?.ok) prices = pr;
+        } catch (_) {}
+        render();
+      }
+
+      // 顶层就监听：host:init 还没回来时点开也不会漏事件
+      MimoPlugin.on("expand", ({ expanded: ex }) => {
+        expanded = !!ex;
+        render();
+      });
+
+      renderPill();
+      MimoPlugin.ready().then(async (ctx) => {
+        expanded = !!ctx?.expanded;
+        render(true);
+        await load();
+        MimoPlugin.on("data:update", () => load());
+      });
+    })();
+  </script>
+</body>
+</html>

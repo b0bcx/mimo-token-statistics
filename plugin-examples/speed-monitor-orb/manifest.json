@@ -26,5 +26,6 @@
   "permissions": [
     "stats:read",
     "storage:read"
-  ]
+  ],
+  "collapse_anchor": "pointer"
 }

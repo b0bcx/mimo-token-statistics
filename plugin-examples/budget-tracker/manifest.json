@@ -25,11 +25,12 @@
     "storage:write"
   ],
   "collapsed_size": {
-    "width": 88,
-    "height": 88
+    "width": 68,
+    "height": 68
   },
   "expanded_size": {
     "width": 296,
     "height": 190
-  }
+  },
+  "collapse_anchor": "restore"
 }

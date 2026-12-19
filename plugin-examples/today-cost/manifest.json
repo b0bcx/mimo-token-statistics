@@ -1,0 +1,33 @@
+{
+  "name": "today-cost",
+  "display_name": "今日成本",
+  "description": "今天花了多少钱：按小时柱状分布、与昨天同期对比、峰值小时，一眼看出今天烧得快不快",
+  "version": "1.0.0",
+  "author": "MiMo Token Statistics",
+  "license": "MIT",
+  "icon": "📅",
+  "mode": "capsule",
+  "entry": "index.html",
+  "size": {
+    "width": "auto",
+    "height": "auto"
+  },
+  "expanded_size": {
+    "width": 336,
+    "height": 240
+  },
+  "expand_on_click": true,
+  "default_position": {
+    "anchor": "bottom-right",
+    "offsetX": 18,
+    "offsetY": 20
+  },
+  "collapse_anchor": "corner",
+  "refresh_interval": 60,
+  "permissions": [
+    "stats:read",
+    "timeseries:read",
+    "storage:read",
+    "storage:write"
+  ]
+}

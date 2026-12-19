@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>模型价格雷达</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; color: var(--text);
+      font-family: var(--font); font-size: 12px; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    #root { width: 100%; height: 100%; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 9px;
+      width: max-content; height: 38px; padding: 0 7px 0 14px;
+      white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .pill-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--violet);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 18%, transparent); flex-shrink: 0;
+    }
+    .pill-label { font-size: 11.5px; font-weight: 550; color: var(--text-3); }
+    .pill-val { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+    .pill-sub { font-size: 11px; font-weight: 550; color: var(--text-3); }
+    .pill-btn {
+      flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; color: var(--violet);
+      background: color-mix(in srgb, var(--violet) 16%, transparent); border: 0; cursor: pointer;
+      transition: background 0.14s, transform 0.1s;
+    }
+    .pill-btn:hover { background: color-mix(in srgb, var(--violet) 24%, transparent); }
+    .pill-btn:active { transform: scale(0.97); }
+
+    .win { display: flex; flex-direction: column; height: 100%; padding: 12px 14px 11px; gap: 8px; }
+    .win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .win-title { font-size: 12.5px; font-weight: 650; color: var(--text); }
+    .win-sub { font-size: 10.5px; color: var(--text-3); }
+    .btn-flat {
+      height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
+      font-size: 11px; font-weight: 550; color: var(--text-3); background: var(--surface-2);
+      cursor: pointer; transition: color 0.14s, background 0.14s;
+    }
+    .btn-flat:hover { color: var(--text); background: var(--surface-3); }
+
+    .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+    .row { display: flex; flex-direction: column; gap: 3px; }
+    .row-top {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .row-name {
+      font-weight: 600; color: var(--text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+    }
+    .row-tag {
+      font-size: 9.5px; font-weight: 600; color: var(--violet);
+      background: color-mix(in srgb, var(--violet) 14%, transparent);
+      padding: 1px 6px; border-radius: 999px; margin-right: 5px;
+    }
+    .row-val { font-weight: 650; color: var(--text-2); flex-shrink: 0; }
+    .row-meta { font-size: 10px; color: var(--text-3); }
+    .track { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--surface-3) 85%, transparent); overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; background: var(--violet); }
+    .empty { flex: 1; display: grid; place-items: center; color: var(--text-3); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    (() => {
+      "use strict";
+      const root = document.getElementById("root");
+      let expanded = false;
+      let overview = null;
+      let lastSig = "";
+
+      // 每 1 元能产出多少 tokens：费用相同时比产出，产出相同时比单价
+      function rows() {
+        const models = (overview?.by_model || []).filter((m) => m && m.cost > 0 && m.tokens > 0);
+        return models
+          .map((m) => ({
+            model: m.model,
+            perYuan: m.tokens / m.cost,                       // tokens / ¥
+            unit: m.cost / (m.tokens / 1e6),                  // 实际 ¥ / 1M tokens
+            tps: m.tps || 0,
+            cost: m.cost,
+          }))
+          .sort((a, b) => b.perYuan - a.perYuan);
+      }
+
+      function fmtPerYuan(v) {
+        const n = Number(v) || 0;
+        if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
+        if (n >= 1e4) return (n / 1e4).toFixed(1) + " 万";
+        return Math.round(n).toLocaleString();
+      }
+
+      function renderPill() {
+        const list = rows();
+        const best = list[0];
+        root.innerHTML = `
+          <div class="pill" title="点击展开模型价格雷达">
+            <span class="pill-dot"></span>
+            <span class="pill-label">性价比</span>
+            <span class="pill-val">${best ? "¥1 ≈ " + fmtPerYuan(best.perYuan) + " tok" : "…"}</span>
+            ${best ? `<span class="pill-sub">${best.model}</span>` : ""}
+            <button type="button" class="pill-btn" id="btn-exp">排名 ↗</button>
+          </div>`;
+        document.getElementById("btn-exp")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.expand();
+        });
+      }
+
+      function renderWin() {
+        const list = rows().slice(0, 5);
+        const max = Math.max(1, ...list.map((x) => x.perYuan));
+        const rowsHtml = list.length
+          ? list
+              .map((x, i) => `
+                <div class="row">
+                  <div class="row-top">
+                    <span class="row-name">${i === 0 ? '<span class="row-tag">最划算</span>' : ""}${x.model}</span>
+                    <span class="row-val">¥1 ≈ ${fmtPerYuan(x.perYuan)} tok</span>
+                  </div>
+                  <div class="track"><div class="fill" style="width:${Math.round((x.perYuan / max) * 100)}%;opacity:${(1 - i * 0.14).toFixed(2)}"></div></div>
+                  <div class="row-top">
+                    <span class="row-meta">实际单价 ¥${x.unit.toFixed(2)} / 1M${x.tps ? " · " + Number(x.tps).toFixed(1) + " tok/s" : ""}</span>
+                    <span class="row-meta">7 天 ¥${x.cost.toFixed(2)}</span>
+                  </div>
+                </div>`)
+              .join("")
+          : `<div class="empty">暂无已配价模型的消耗，先到「设置 → 模型价格」填单价</div>`;
+
+        root.innerHTML = `
+          <div class="win">
+            <div class="win-head">
+              <div>
+                <div class="win-title">模型价格雷达</div>
+                <div class="win-sub">近 7 天 · 每 1 元产出的 tokens</div>
+              </div>
+              <button type="button" class="btn-flat" id="btn-col">收起</button>
+            </div>
+            <div class="rows">${rowsHtml}</div>
+          </div>`;
+        document.getElementById("btn-col")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.collapse();
+        });
+      }
+
+      function render() {
+        const sig = (expanded ? "1|" : "0|") + JSON.stringify(overview?.by_model || null);
+        if (sig === lastSig) return;
+        lastSig = sig;
+        if (expanded) renderWin();
+        else renderPill();
+      }
+
+      async function load() {
+        try {
+          const ov = await MimoPlugin.getOverview({ range: "7" });
+          if (ov?.ok) overview = ov;
+        } catch (_) {}
+        render();
+      }
+
+      // 顶层就监听：host:init 还没回来时点开也不会漏事件
+      MimoPlugin.on("expand", ({ expanded: ex }) => {
+        expanded = !!ex;
+        render();
+      });
+
+      renderPill();
+      MimoPlugin.ready().then(async (ctx) => {
+        expanded = !!ctx?.expanded;
+        render(true);
+        await load();
+        MimoPlugin.on("data:update", () => load());
+      });
+    })();
+  </script>
+</body>
+</html>

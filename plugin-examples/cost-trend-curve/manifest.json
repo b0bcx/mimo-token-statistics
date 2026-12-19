@@ -28,5 +28,6 @@
     "timeseries:read",
     "storage:read",
     "storage:write"
-  ]
+  ],
+  "collapse_anchor": "corner"
 }
