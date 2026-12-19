@@ -1360,25 +1360,6 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   color: var(--text);
   font-weight: 700;
 }
-/* 进度条上方的数据胶囊：保留原有内容与顺序，只加浅底分组 */
-.meta-chip {
-  display: inline-block;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--surface-2) 88%, var(--border));
-  color: var(--text);
-  font-weight: 600;
-  /* 行高锁成 16px，套上胶囊后行高基本不变 */
-  line-height: 16px;
-}
-.meta-chip + .meta-chip {
-  margin-left: 5px;
-}
-.meta-chip.is-muted {
-  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
-  color: var(--text-3);
-  font-weight: 500;
-}
 .rank-bar {
   height: 6px;
   border-radius: 999px;
