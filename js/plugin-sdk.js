@@ -11,6 +11,7 @@
   let autoResizeEnabled = true;
   let lastSizeSent = "";
   let resizeObserver = null;
+  let lastPointer = null; // 最后一次按下的位置（iframe 视口坐标），收起时用来贴住鼠标
   let resetDragState = () => {};
 
   // 基础兜底样式：避免插件未设置背景时 iframe 画布透出白底（用户看到的「白色卡片」）
@@ -198,6 +199,12 @@
       "pointerdown",
       (ev) => {
         if (ev.button !== 0) return;
+        // 记住按下位置；点在按钮上时用按钮中心，收起后胶囊正好贴在这个点上
+        const hit = ev.target?.closest?.("button,[role=button],a");
+        const hr = hit?.getBoundingClientRect?.();
+        lastPointer = hr
+          ? { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 }
+          : { x: ev.clientX, y: ev.clientY };
         if (isInteractiveTarget(ev.target)) return;
         clickEligible = !!context?.expandOnClick;
         pressMoved = false;
@@ -360,13 +367,13 @@
         if (autoResizeEnabled) reportAutoSize(true);
       },
       expand() {
-        post({ type: "plugin:ui-expand", expanded: true });
+        post({ type: "plugin:ui-expand", expanded: true, pointer: lastPointer });
       },
       collapse() {
-        post({ type: "plugin:ui-expand", expanded: false });
+        post({ type: "plugin:ui-expand", expanded: false, pointer: lastPointer });
       },
       toggle() {
-        post({ type: "plugin:ui-expand", expanded: context ? !context.expanded : true });
+        post({ type: "plugin:ui-expand", expanded: context ? !context.expanded : true, pointer: lastPointer });
       },
       notify(message, tone = "info") {
         post({ type: "plugin:ui-notify", message, tone });

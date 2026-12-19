@@ -306,6 +306,19 @@
     }
   }
 
+  let lastSig = "";
+  function render(ts) {
+    // 数据/筛选没变就不重建：轮询刷新时不打断图表悬停和正在看的提示
+    const sig =
+      (expanded ? "1|" : "0|") + group + "|" + metric + "|" +
+      (enabledModels ? [...enabledModels].sort().join(",") : "*") + "|" +
+      (ts ? JSON.stringify(ts) : "null");
+    if (sig === lastSig) return;
+    lastSig = sig;
+    if (expanded) renderWindow(ts);
+    else renderPill(ts);
+  }
+
   async function loadData() {
     if (loading) return;
     loading = true;
@@ -327,8 +340,7 @@
       MimoPlugin.ui.notify("曲线数据加载失败：" + err.message, "error");
     } finally {
       loading = false;
-      if (expanded) renderWindow(currentTs);
-      else renderPill(currentTs);
+      render(currentTs);
     }
   }
 
@@ -347,23 +359,18 @@
 
     if (!expanded) {
       MimoPlugin.ui.autoResize(true);
-      renderPill(null);
     } else {
       MimoPlugin.ui.autoResize(false);
-      renderWindow(null);
     }
+    render(null);
 
     await loadData();
 
     MimoPlugin.on("expand", ({ expanded: ex }) => {
       expanded = !!ex;
-      if (expanded) {
-        MimoPlugin.ui.autoResize(false);
-        renderWindow(currentTs);
-      } else {
-        MimoPlugin.ui.autoResize(true);
-        renderPill(currentTs);
-      }
+      if (expanded) MimoPlugin.ui.autoResize(false);
+      else MimoPlugin.ui.autoResize(true);
+      render(currentTs);
     });
 
     MimoPlugin.on("data:update", () => loadData());

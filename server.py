@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.3.5"
+VERSION = "1.3.6"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -2528,7 +2528,7 @@ MAX_STORAGE_VALUE_BYTES = 64 * 1024
 
 PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-_]{1,63}$")
 PLUGIN_MODES = ("capsule", "orb", "window")
-PLUGIN_ANCHORS = ("bottom-right", "bottom-left", "top-right", "top-left")
+PLUGIN_ANCHORS = ("bottom-right", "bottom-left", "top-right", "top-left", "kpi-right")
 PLUGIN_PERMISSIONS = (
     "stats:read",
     "timeseries:read",
@@ -2895,6 +2895,15 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         if isinstance(ew, int) and isinstance(eh, int):
             expanded_size = {"width": ew, "height": eh}
 
+    # 收起尺寸：窗口类插件的迷你态（如预算卡片收成小圆环）
+    raw_col = _pick("collapsed_size", None)
+    collapsed_size: Optional[Dict[str, int]] = None
+    if isinstance(raw_col, dict) and raw_col.get("width") and raw_col.get("height"):
+        cw = _clamp_size_val(raw_col.get("width"), 88, 44, 900, allow_auto=False)
+        ch = _clamp_size_val(raw_col.get("height"), cw if isinstance(cw, int) else 88, 32, 720, allow_auto=False)
+        if isinstance(cw, int) and isinstance(ch, int):
+            collapsed_size = {"width": cw, "height": ch}
+
     permissions = _normalize_permissions(_pick("permissions", None))
     default_position = _normalize_default_position(_pick("default_position", None))
     expand_on_click = bool(_pick("expand_on_click", False)) and expanded_size is not None
@@ -2933,6 +2942,7 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         "entry": entry,
         "size": size,
         "expanded_size": expanded_size,
+        "collapsed_size": collapsed_size,
         "expand_on_click": expand_on_click,
         "default_position": default_position,
         "refresh_interval": refresh_interval,

@@ -17,29 +17,12 @@
     .orb {
       width: 100%; height: 100%;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      position: relative; cursor: grab; user-select: none;
+      position: relative; cursor: pointer; user-select: none;
       font-variant-numeric: tabular-nums;
     }
-    .orb:active { cursor: grabbing; }
     .orb-svg {
       position: absolute; inset: 0; width: 100%; height: 100%;
       transform: rotate(-90deg); pointer-events: none;
-    }
-    .orb-dot {
-      position: absolute; top: 8px; right: 8px;
-      width: 6px; height: 6px; border-radius: 50%;
-      background: var(--text-3); opacity: 0.45;
-      pointer-events: none;
-    }
-    .orb-dot.live {
-      background: var(--green);
-      opacity: 1;
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
-    }
-    .orb-dot.recent {
-      background: var(--accent);
-      opacity: 0.95;
-      box-shadow: 0 0 0 3px var(--accent-soft);
     }
     .orb-val {
       position: relative; z-index: 1;
@@ -56,9 +39,7 @@
     .panel {
       height: 100%; padding: 12px 14px 11px;
       display: flex; flex-direction: column; gap: 8px;
-      cursor: grab;
     }
-    .panel:active { cursor: grabbing; }
     .head {
       display: flex; align-items: center; justify-content: space-between;
       gap: 8px;
@@ -162,8 +143,7 @@
       const strokeColor = status === "live" ? "var(--green)" : status === "recent" ? "var(--accent)" : "var(--blue)";
 
       root.innerHTML = `
-        <div class="orb" title="点击展开实时速度 · 按住拖动">
-          <span class="orb-dot ${status}"></span>
+        <div class="orb" title="点击展开">
           <svg class="orb-svg" viewBox="0 0 68 68">
             <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="2.6" />
             <circle cx="34" cy="34" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="2.6"
@@ -263,7 +243,12 @@
       });
     }
 
+    let lastSig = "";
     function render() {
+      // 数据没变就不重建 DOM：轮询刷新时不再打断 hover 和展开面板
+      const sig = (expanded ? "1|" : "0|") + JSON.stringify(data);
+      if (sig === lastSig) return;
+      lastSig = sig;
       if (expanded) renderPanel();
       else renderOrb();
     }

@@ -15,9 +15,7 @@
     .card {
       height: 100%; padding: 12px 14px;
       display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
-      cursor: grab;
     }
-    .card:active { cursor: grabbing; }
     .head {
       display: flex; align-items: center; justify-content: space-between;
       gap: 8px;
@@ -27,6 +25,7 @@
       display: flex; align-items: center; gap: 6px;
     }
     .ym { font-size: 11px; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .head-acts { display: flex; align-items: center; gap: 4px; }
     .btn-flat {
       height: 22px; padding: 0 8px; border-radius: 999px; border: 0;
       font-size: 10.5px; font-weight: 550;
@@ -80,6 +79,22 @@
     .m-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
     .m-name { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .m-cost { color: var(--text-3); }
+
+    /* Collapsed ring */
+    .ring {
+      width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; cursor: pointer; user-select: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .ring-in {
+      position: relative; z-index: 1;
+      display: flex; flex-direction: column; align-items: center; gap: 1px;
+      pointer-events: none;
+    }
+    .ring-pct { font-size: 16px; font-weight: 750; letter-spacing: -0.03em; line-height: 1; }
+    .ring-lbl { font-size: 9px; font-weight: 550; color: var(--text-3); }
   </style>
 </head>
 <body>
@@ -89,16 +104,47 @@
     const COLORS = ["var(--accent)", "var(--blue)", "var(--violet)", "var(--cyan)"];
     let budget = 100;
     let editing = false;
+    let expanded = true;
     let monthData = null;
+    let lastSig = "";
 
-    function render() {
+    function stats() {
       const now = new Date();
-      const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
       const spent = Number(monthData?.total_cost) || 0;
       const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       const dayPassed = Math.max(1, now.getDate());
-      const forecast = (spent / dayPassed) * daysInMonth;
       const pct = budget > 0 ? (spent / budget) * 100 : 0;
+      return { now, spent, daysInMonth, dayPassed, pct, forecast: (spent / dayPassed) * daysInMonth };
+    }
+
+    function toneOf(pct) {
+      return pct >= 100 ? "var(--red)" : pct >= 75 ? "var(--yellow)" : "var(--accent)";
+    }
+
+    function renderRing() {
+      const { spent, pct } = stats();
+      const r = 34;
+      const c = 2 * Math.PI * r;
+      const dash = Math.min(1, Math.max(0, pct / 100)) * c;
+      root.innerHTML = `
+        <div class="ring" title="点击展开月度预算">
+          <svg viewBox="0 0 88 88">
+            <circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="5" />
+            <circle cx="44" cy="44" r="${r}" fill="none" stroke="${toneOf(pct)}" stroke-width="5"
+              stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}"
+              transform="rotate(-90 44 44)" />
+          </svg>
+          <div class="ring-in">
+            <span class="ring-pct">${monthData ? Math.round(pct) + "%" : "…"}</span>
+            <span class="ring-lbl">${monthData ? MimoPlugin.utils.formatMoney(spent) : "预算"}</span>
+          </div>
+        </div>`;
+      root.querySelector(".ring")?.addEventListener("click", () => MimoPlugin.ui.expand());
+    }
+
+    function renderCard() {
+      const { now, spent, daysInMonth, dayPassed, pct, forecast } = stats();
+      const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
       const spentCls = pct >= 100 ? "over" : pct >= 75 ? "warn" : "";
       const pctTag = pct >= 100 ? `超 ${(pct - 100).toFixed(0)}%` : `已用 ${pct.toFixed(0)}%`;
 
@@ -121,6 +167,16 @@
             </span>`).join("")
         : `<span style="color:var(--text-3)">本月暂无已配价消耗</span>`;
 
+      const rightSide = editing
+        ? `<div class="edit-row">
+             <input id="inp-budget" class="edit-inp" type="number" min="1" step="10" value="${budget}" />
+             <button type="button" class="btn-flat" id="btn-save-b" style="color:var(--accent)">保存</button>
+           </div>`
+        : `<div class="head-acts">
+             <button type="button" class="btn-flat" id="btn-col">收起</button>
+             <button type="button" class="btn-flat" id="btn-edit-b">改预算</button>
+           </div>`;
+
       root.innerHTML = `
         <div class="card">
           <div class="head">
@@ -128,14 +184,7 @@
               <span>月度预算</span>
               <span class="ym">${ym}</span>
             </div>
-            ${
-              editing
-                ? `<div class="edit-row">
-                     <input id="inp-budget" class="edit-inp" type="number" min="1" step="10" value="${budget}" />
-                     <button type="button" class="btn-flat" id="btn-save-b" style="color:var(--accent)">保存</button>
-                   </div>`
-                : `<button type="button" class="btn-flat" id="btn-edit-b">改预算</button>`
-            }
+            ${rightSide}
           </div>
           <div class="main-row">
             <div class="spent ${spentCls}">${monthData ? monthData.total_cost_fmt : "…"}</div>
@@ -150,6 +199,11 @@
         </div>
       `;
 
+      document.getElementById("btn-col")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        MimoPlugin.ui.collapse();
+      });
+
       if (editing) {
         const inp = document.getElementById("inp-budget");
         const save = async () => {
@@ -160,13 +214,13 @@
             MimoPlugin.ui.notify(`月度预算已更新为 ${MimoPlugin.utils.formatMoney(budget)}`, "success");
           }
           editing = false;
-          render();
+          render(true);
         };
         inp?.focus();
         inp?.select();
         inp?.addEventListener("keydown", (e) => {
           if (e.key === "Enter") save();
-          if (e.key === "Escape") { editing = false; render(); }
+          if (e.key === "Escape") { editing = false; render(true); }
         });
         document.getElementById("btn-save-b")?.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -176,9 +230,17 @@
         document.getElementById("btn-edit-b")?.addEventListener("click", (e) => {
           e.stopPropagation();
           editing = true;
-          render();
+          render(true);
         });
       }
+    }
+
+    function render(force = false) {
+      const sig = (expanded ? "1|" : "0|") + budget + "|" + (editing ? "e" : "") + JSON.stringify(monthData);
+      if (!force && sig === lastSig) return;
+      lastSig = sig;
+      if (expanded) renderCard();
+      else renderRing();
     }
 
     async function load() {
@@ -194,14 +256,21 @@
         });
         if (ts?.ok) monthData = ts;
       } catch (_) {}
-      render();
+      // 正在改预算时别重建输入框，免得把正在输入的值清掉
+      if (!editing) render();
     }
 
-    MimoPlugin.ready().then(async () => {
+    MimoPlugin.ready().then(async (ctx) => {
+      expanded = ctx ? !!ctx.expanded : true;
       const saved = await MimoPlugin.storage.get("monthly_budget", 100);
       if (Number(saved) > 0) budget = Number(saved);
       render();
       await load();
+      MimoPlugin.on("expand", ({ expanded: ex }) => {
+        expanded = !!ex;
+        editing = false;
+        render();
+      });
       MimoPlugin.on("data:update", () => load());
     });
   </script>

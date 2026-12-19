@@ -154,7 +154,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.3.5"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.3.6"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");

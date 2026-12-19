@@ -119,6 +119,13 @@ html[data-theme="light"] .plugin-float:hover {
 .plugin-mode-window .plugin-iframe {
   border-radius: 15px;
 }
+/* 窗口插件也可以收成一个小圆环（预算那种迷你态） */
+.plugin-mode-window:not(.is-expanded) {
+  border-radius: 50%;
+}
+.plugin-mode-window:not(.is-expanded) .plugin-iframe {
+  border-radius: 50%;
+}
 
 .plugin-iframe {
   display: block;

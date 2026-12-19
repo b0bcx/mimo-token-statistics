@@ -18,9 +18,9 @@
   },
   "expand_on_click": true,
   "default_position": {
-    "anchor": "bottom-right",
+    "anchor": "kpi-right",
     "offsetX": 18,
-    "offsetY": 72
+    "offsetY": 0
   },
   "refresh_interval": 10,
   "permissions": [

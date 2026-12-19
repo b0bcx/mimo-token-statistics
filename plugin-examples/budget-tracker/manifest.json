@@ -23,5 +23,13 @@
     "timeseries:read",
     "storage:read",
     "storage:write"
-  ]
+  ],
+  "collapsed_size": {
+    "width": 88,
+    "height": 88
+  },
+  "expanded_size": {
+    "width": 296,
+    "height": 190
+  }
 }

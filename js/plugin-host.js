@@ -175,13 +175,9 @@
 
   function sendEvent(rec, event, payload) {
     sendToPlugin(rec, { type: "host:event", event, payload });
-    if (rec.pipFrame?.contentWindow) {
-      try {
-        rec.pipFrame.contentWindow.postMessage(
-          { __mimoPlugin: true, dir: "to-plugin", type: "host:event", event, payload },
-          "*"
-        );
-      } catch (_) {}
+    const pipItem = pipState.items.get(rec.manifest.id);
+    if (pipItem?.frame?.contentWindow) {
+      postToWindow(pipItem.frame.contentWindow, { type: "host:event", event, payload });
     }
   }
 
@@ -232,6 +228,15 @@
     } else if (anchor === "top-left") {
       x = ox;
       y = minTop + Math.max(0, cursorOffset - 20);
+    } else if (anchor === "kpi-right") {
+      // 贴住顶部指标卡右侧的空白，垂直居中；右侧放不下就退回视口右边缘
+      const gr = document.getElementById("kpi-grid")?.getBoundingClientRect();
+      x = vw - w - ox;
+      y = Math.round(vh * 0.16);
+      if (gr && gr.width) {
+        x = Math.min(vw - w - ox, Math.round(gr.right + 16));
+        y = Math.round(gr.top + gr.height / 2 - h / 2);
+      }
     }
     applyPosition(rec, x, y, false);
   }
@@ -287,6 +292,11 @@
       const h = rec.compactAutoSize?.h || (typeof sz.height === "number" ? sz.height : 38);
       return { w, h };
     }
+    // 窗口模式的收起尺寸：manifest.collapsed_size（如预算卡片的小圆环）
+    const cs = rec.manifest.collapsed_size;
+    if (cs && typeof cs.width === "number") {
+      return { w: cs.width, h: typeof cs.height === "number" ? cs.height : cs.width };
+    }
     const w = typeof sz.width === "number" ? sz.width : 320;
     const h = typeof sz.height === "number" ? sz.height : 200;
     return { w, h };
@@ -314,8 +324,9 @@
       shell.style.width = `${w}px`;
       shell.style.height = `${h}px`;
     } else {
-      const w = typeof sz.width === "number" ? sz.width : 320;
-      const h = typeof sz.height === "number" ? sz.height : 200;
+      const cs = rec.manifest.collapsed_size;
+      const w = cs && typeof cs.width === "number" ? cs.width : typeof sz.width === "number" ? sz.width : 320;
+      const h = cs && typeof cs.width === "number" ? cs.height || cs.width : typeof sz.height === "number" ? sz.height : 200;
       shell.style.width = `${w}px`;
       shell.style.height = `${h}px`;
     }
@@ -364,7 +375,7 @@
     return rec.anim;
   }
 
-  function setExpanded(rec, expanded, save = false) {
+  function setExpanded(rec, expanded, save = false, anchor = null) {
     if (rec.expanded === !!expanded) return;
     const expSz = rec.manifest.expanded_size;
     if (!expSz) return;
@@ -430,12 +441,29 @@
         updateShellModeClass(rec);
         applyDefaultSize(rec);
         requestAnimationFrame(() => {
-          const r = rec.shell.getBoundingClientRect();
-          const targetPos = !rec.expandedDragged && Number.isFinite(rx) && Number.isFinite(ry)
-            ? clampPos(rx, ry, r.width || defSz.w, r.height || defSz.h, getViewportMetrics().minTop)
-            : clampPos(collapsedTarget.x, collapsedTarget.y, r.width || defSz.w, r.height || defSz.h, getViewportMetrics().minTop);
-          applyPosition(rec, targetPos.x, targetPos.y, false);
-          rec.shell.style.transformOrigin = `${Math.round(r.width / 2)}px ${Math.round(r.height / 2)}px`;
+          // 用 style/已知尺寸而不是 getBoundingClientRect：收起动画期间 rect 还带着 scale
+          const size = () => ({
+            w: rec.compactAutoSize?.w || parseFloat(rec.shell.style.width) || defSz.w,
+            h: rec.compactAutoSize?.h || parseFloat(rec.shell.style.height) || defSz.h,
+          });
+          const place = () => {
+            const { w, h } = size();
+            // 收起后贴在鼠标处：胶囊右端对齐点击位置，手边就是「多曲线」那种按钮
+            let targetPos;
+            if (anchor) {
+              targetPos = clampPos(anchor.x - w, anchor.y - h / 2, w, h, getViewportMetrics().minTop);
+            } else if (!rec.expandedDragged && Number.isFinite(rx) && Number.isFinite(ry)) {
+              targetPos = clampPos(rx, ry, w, h, getViewportMetrics().minTop);
+            } else {
+              targetPos = clampPos(collapsedTarget.x, collapsedTarget.y, w, h, getViewportMetrics().minTop);
+            }
+            applyPosition(rec, targetPos.x, targetPos.y, !!anchor);
+            return { w, h };
+          };
+          const { w, h } = place();
+          // 收起动画 + 插件自动尺寸上报会连改几轮，等稳定后再贴一次鼠标位置
+          if (anchor) setTimeout(place, 280);
+          rec.shell.style.transformOrigin = `${Math.round(w / 2)}px ${Math.round(h / 2)}px`;
           const pop = animateShell(
             rec,
             [
@@ -451,6 +479,16 @@
       if (anim) anim.onfinish = finishCollapse;
       else finishCollapse();
     }
+  }
+
+  // 插件 iframe 内的指针坐标换算成宿主文档坐标
+  function toHostPoint(rec, pointer) {
+    if (!pointer) return null;
+    const x = Number(pointer.x);
+    const y = Number(pointer.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const fr = rec.iframe.getBoundingClientRect();
+    return { x: fr.left + x, y: fr.top + y };
   }
 
   // 拖动期间用一张全屏透明遮罩接管指针：后续移动全部在宿主文档内处理，
@@ -793,6 +831,17 @@
   }
 
   function unmountPlugin(id) {
+    const pipItem = pipState.items.get(id);
+    if (pipItem) {
+      try { pipItem.frame.remove(); } catch (_) {}
+      try { pipItem.tab.remove(); } catch (_) {}
+      pipState.items.delete(id);
+      const next = pipState.items.keys().next();
+      activatePip(next.done ? null : next.value);
+      if (!pipState.items.size) {
+        try { pipState.win?.close(); } catch (_) {}
+      }
+    }
     const rec = mounted.get(id);
     if (!rec) return;
     if (rec.anim) {
@@ -843,12 +892,165 @@
     } catch (_) {}
   }
 
-  // 弹出到桌面级置顶悬浮窗（Chromium/Edge Document Picture-in-Picture API，支持浮在浏览器外任意软件之上）
+  // ── 桌面置顶画中画 ────────────────────────────────────────
+  // Chromium / Edge 的 Document PiP 同一时刻只允许一个窗口，所以所有置顶插件
+  // 共用这扇窗，顶部一排标签切换，各自保留自己的 iframe（数据实时同步）。
+  const pipState = { win: null, items: new Map(), active: null };
+
+  function activatePip(id) {
+    if (id && !pipState.items.has(id)) id = null;
+    pipState.active = id;
+    for (const [pid, it] of pipState.items) {
+      const on = pid === id;
+      it.frame.hidden = !on;
+      it.tab.classList.toggle("is-active", on);
+    }
+  }
+
+  function pipShellHtml() {
+    return `
+      :root { PIP_VARS }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        background: var(--bg-elevated, #101720); color: var(--text, #e8eef6);
+        overflow: hidden; display: flex; flex-direction: column;
+        font-family: var(--font, system-ui); font-size: 12px;
+      }
+      #pip-bar {
+        display: flex; align-items: center; gap: 3px; padding: 4px 5px; flex: none;
+        border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+        overflow-x: auto; scrollbar-width: none;
+      }
+      #pip-bar:empty { display: none; }
+      .pip-tab {
+        flex: none; height: 22px; padding: 0 9px; border: 0; border-radius: 6px;
+        font-size: 11px; font-weight: 550; color: var(--text-3, #9aa3b2);
+        background: transparent; cursor: pointer; white-space: nowrap; max-width: 160px;
+        overflow: hidden; text-overflow: ellipsis;
+      }
+      .pip-tab:hover { color: var(--text); }
+      .pip-tab.is-active { background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text); }
+      #pip-close {
+        margin-left: auto; flex: none; width: 20px; height: 20px; border: 0; border-radius: 6px;
+        background: transparent; color: var(--text-3); cursor: pointer;
+        display: grid; place-items: center; font-size: 14px; line-height: 1;
+      }
+      #pip-close:hover { background: var(--surface-2); color: var(--text); }
+      #pip-stage { flex: 1; min-height: 0; position: relative; }
+      #pip-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+    `;
+  }
+
+  async function ensurePipWin(w, h) {
+    if (pipState.win && !pipState.win.closed) return pipState.win;
+    const pipWin = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
+    pipWin.document.documentElement.setAttribute("data-theme", currentTheme());
+    const vars = getHostThemeVars();
+    const varLines = Object.entries(vars).map(([k, v]) => `${k}:${v};`).join("");
+    const style = pipWin.document.createElement("style");
+    style.textContent = pipShellHtml().replace("PIP_VARS", varLines);
+    pipWin.document.head.appendChild(style);
+
+    const bar = pipWin.document.createElement("div");
+    bar.id = "pip-bar";
+    const close = pipWin.document.createElement("button");
+    close.id = "pip-close";
+    close.type = "button";
+    close.title = "关闭置顶窗口";
+    close.setAttribute("aria-label", "关闭置顶窗口");
+    close.textContent = "×";
+    close.addEventListener("click", () => {
+      try { pipWin.close(); } catch (_) {}
+    });
+    bar.appendChild(close);
+    const stage = pipWin.document.createElement("div");
+    stage.id = "pip-stage";
+    pipWin.document.body.appendChild(bar);
+    pipWin.document.body.appendChild(stage);
+
+    // 画中画里的插件只能 postMessage 到这扇窗本身，转发回主页面并打上来源标记，
+    // 否则 RPC（取数、读写存储）和握手消息全都收不到，画中画里就一直没数据
+    pipWin.addEventListener("message", (ev) => {
+      const data = ev.data;
+      if (!data || !data.__mimoPlugin || data.dir !== "to-host") return;
+      let pid = null;
+      for (const [id, it] of pipState.items) {
+        if (it.frame.contentWindow === ev.source) { pid = id; break; }
+      }
+      if (!pid) return;
+      window.dispatchEvent(new MessageEvent("message", { data: { ...data, __pipId: pid } }));
+    });
+
+    pipWin.addEventListener("pagehide", () => {
+      // 不重载 srcdoc：原 iframe 一直存活且在同步数据，重载只会闪白并丢失插件状态
+      for (const [pid, it] of pipState.items) {
+        const r = mounted.get(pid);
+        if (r) {
+          r.pipWin = null;
+          r.pipFrame = null;
+          r.shell.hidden = false;
+        }
+        try { it.frame.remove(); } catch (_) {}
+        try { it.tab.remove(); } catch (_) {}
+      }
+      pipState.items.clear();
+      pipState.active = null;
+      pipState.win = null;
+    });
+
+    pipState.win = pipWin;
+    return pipWin;
+  }
+
+  function addPipItem(rec, bundleHtml, manifest) {
+    const pipWin = pipState.win;
+    const doc = pipWin.document;
+    const id = rec.manifest.id;
+
+    const frame = doc.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("scrolling", "no");
+    frame.setAttribute("title", manifest.display_name || id);
+    frame.srcdoc = bundleHtml;
+    frame.addEventListener("load", () => {
+      postToWindow(frame.contentWindow, {
+        type: "host:init",
+        context: { ...buildContext(rec), expanded: true, mode: "window" },
+        vars: getHostThemeVars(),
+        autoResize: false,
+      });
+    });
+
+    const tab = doc.createElement("button");
+    tab.type = "button";
+    tab.className = "pip-tab";
+    tab.textContent = manifest.display_name || id;
+    tab.title = manifest.display_name || id;
+    tab.addEventListener("click", () => activatePip(id));
+
+    doc.getElementById("pip-bar").insertBefore(tab, doc.getElementById("pip-close"));
+    doc.getElementById("pip-stage").appendChild(frame);
+
+    pipState.items.set(id, { frame, tab });
+    rec.pipWin = pipWin;
+    rec.pipFrame = frame;
+    rec.shell.hidden = true;
+  }
+
+  // 弹出到桌面级置顶悬浮窗（Document Picture-in-Picture API，可浮在浏览器外任意软件之上）
   async function openPip(id) {
     if (!("documentPictureInPicture" in window)) {
       toast("当前浏览器不支持桌面置顶画中画，请使用 Edge / Chrome 116+", "warn");
       return false;
     }
+
+    if (pipState.items.has(id)) {
+      activatePip(id);
+      try { pipState.win?.focus(); } catch (_) {}
+      return true;
+    }
+
     let rec = mounted.get(id);
     let bundleHtml = null;
     let manifest = rec?.manifest || null;
@@ -867,81 +1069,22 @@
       return false;
     }
 
-    if (rec.pipWin) {
-      try {
-        rec.pipWin.focus();
-        return true;
-      } catch (_) {}
-    }
-
     const sz = manifest.expanded_size || (manifest.mode === "window" ? manifest.size : null) || { width: 308, height: 214 };
     const w = Math.max(240, Math.min(520, Number(sz.width) || 308));
     const h = Math.max(140, Math.min(420, Number(sz.height) || 214));
 
     try {
-      const pipWin = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
-      const theme = currentTheme();
-      pipWin.document.documentElement.setAttribute("data-theme", theme);
-      const vars = getHostThemeVars();
-      const style = pipWin.document.createElement("style");
-      const varLines = Object.entries(vars).map(([k, v]) => `${k}:${v};`).join("");
-      style.textContent = `
-        :root { ${varLines} }
-        * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg-elevated, #101720); color: var(--text, #e8eef6); overflow: hidden; }
-        iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
-      `;
-      pipWin.document.head.appendChild(style);
-
-      const pipFrame = pipWin.document.createElement("iframe");
-      pipFrame.setAttribute("sandbox", "allow-scripts");
-      pipFrame.setAttribute("scrolling", "no");
-      pipFrame.setAttribute("title", manifest.display_name || id);
-      pipFrame.srcdoc = bundleHtml;
-      pipWin.document.body.appendChild(pipFrame);
-
-      rec.pipWin = pipWin;
-      rec.pipFrame = pipFrame;
-      rec.shell.hidden = true;
-
-      pipFrame.addEventListener("load", () => {
-        try {
-          pipFrame.contentWindow?.postMessage(
-            {
-              __mimoPlugin: true,
-              dir: "to-plugin",
-              type: "host:init",
-              context: {
-                ...buildContext(rec),
-                expanded: true,
-                mode: "window",
-              },
-              vars: getHostThemeVars(),
-              autoResize: false,
-            },
-            "*"
-          );
-        } catch (_) {}
-      });
-
-      pipWin.addEventListener("pagehide", () => {
-        if (rec.pipWin === pipWin) {
-          rec.pipWin = null;
-          rec.pipFrame = null;
-          // 不重载 srcdoc：原 iframe 一直存活且在同步数据，重载只会闪白并丢失插件状态
-          rec.shell.hidden = false;
-        }
-      });
-
-      // 画中画里的插件只能 postMessage 到画中画窗口本身，这里转回主页面并打上来源标记，
-      // 否则 RPC（取数、读写存储）和握手消息全都收不到，画中画里就一直没数据
-      pipWin.addEventListener("message", (ev) => {
-        const data = ev.data;
-        if (!data || !data.__mimoPlugin || data.dir !== "to-host") return;
-        window.dispatchEvent(new MessageEvent("message", { data: { ...data, __pipId: id } }));
-      });
-
-      toast(`「${manifest.display_name}」已弹出桌面置顶，可浮在浏览器外任意位置`, "success");
+      const first = pipState.items.size === 0;
+      await ensurePipWin(w, h);
+      addPipItem(rec, bundleHtml, manifest);
+      activatePip(id);
+      try { pipState.win.focus(); } catch (_) {}
+      toast(
+        first
+          ? `「${manifest.display_name}」已弹出桌面置顶，再点其它插件的置顶按钮可叠进同一扇窗`
+          : `「${manifest.display_name}」已加入置顶窗口，顶部标签切换`,
+        "success"
+      );
       return true;
     } catch (err) {
       toast("无法打开桌面置顶悬浮窗：" + (err?.message || err), "warn");
@@ -972,7 +1115,8 @@
         } else {
           existing.manifest.state = summary.state;
           existing.visible = true;
-          existing.shell.hidden = false;
+          // 正在置顶窗口里展示的插件，主页面这边的壳保持隐藏，别出现两份
+          existing.shell.hidden = pipState.items.has(existing.manifest.id);
           const pin = !!summary.state?.pinned;
           if (existing.pinned !== pin) {
             existing.pinned = pin;
@@ -1051,7 +1195,8 @@
         if (!w || !h) break;
         rec.compactAutoSize = { w, h };
         if (!rec.expanded && rec.manifest.mode === "capsule") {
-          const prevW = rec.shell.getBoundingClientRect().width;
+          // 别用 rect：展开/收起动画里 rect 带着 scale，会把胶囊挪歪
+          const prevW = rec.compactAutoSize?.w || parseFloat(rec.shell.style.width) || rec.shell.getBoundingClientRect().width;
           rec.shell.style.width = w + "px";
           rec.shell.style.height = h + "px";
           if (rec.pos && Math.abs(prevW - w) > 1) {
@@ -1077,7 +1222,7 @@
       }
       case "plugin:ui-expand":
         if (rec.manifest.expanded_size) {
-          setExpanded(rec, !!msg.expanded, false);
+          setExpanded(rec, !!msg.expanded, false, toHostPoint(rec, msg.pointer));
         }
         break;
       case "plugin:ui-notify":
