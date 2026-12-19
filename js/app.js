@@ -1472,16 +1472,20 @@
   function renderProjectDetail(p) {
     const models = p.models || [];
     const sessions = p.top_sessions || [];
+    const turns = p.turns || 0;
     return `
       <div class="rank-detail">
         <div class="rank-detail-head">
-          <span class="rank-detail-title">预估费用</span>
+          <span class="rank-detail-title">指标</span>
           <button type="button" class="rank-detail-close" data-collapse="1" aria-label="收起">×</button>
         </div>
         <div class="rank-detail-grid">
-          <div class="mini-row"><span class="n">费用 / 次均</span><span class="v">${escapeHtml(costText(p))}${avgCost(p) ? ` <span class="cost-avg">· ${avgCost(p)}</span>` : ""}</span></div>
+          <div class="mini-row"><span class="n">请求 / 次均</span><span class="v">${exact(turns)} 次/${p.avg_fmt || formatTok(turns ? p.tokens / turns : 0)}</span></div>
+          <div class="mini-row"><span class="n">预估费用</span><span class="v">${costWithAvg(p)}</span></div>
           <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(p.tps)}${p.speed_n ? ` · ${exact(p.speed_n)} 次采样` : ""}</span></div>
-          <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(p.ttft_ms)}</span></div>
+          <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(p.ttft_ms)}${p.ttft_n ? ` · ${exact(p.ttft_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">入/出/缓存</span><span class="v">${formatTok(p.input)} / ${formatTok(p.output)} / ${formatTok(p.cache)}</span></div>
+          <div class="mini-row"><span class="n">会话</span><span class="v">${p.sessions || 0}</span></div>
           <div class="mini-row"><span class="n">命中率</span><span class="v">${p.cache_hit}%</span></div>
         </div>
         <div class="rank-detail-title">模型分布</div>
@@ -1492,7 +1496,7 @@
                 .slice(0, 8)
                 .map(
                   (m) =>
-                    `<div class="mini-row" ${modelHoverAttrs(m)} style="cursor:default"><span class="n">${escapeHtml(m.model)}</span><span class="v">${formatTok(m.tokens)} · ${costLabel(m)} · ${m.share}%</span></div>`
+                    `<div class="mini-row" ${modelHoverAttrs(m)} style="cursor:default"><span class="n">${escapeHtml(m.model)}</span><span class="v">${formatTok(m.tokens)} · ${escapeHtml(costText(m))} · ${m.share}%</span></div>`
                 )
                 .join("")
             : `<div class="mini-row"><span class="n">无</span></div>`
