@@ -1817,7 +1817,7 @@
               <div class="drawer-model-row" ${modelHoverAttrs(m)}>
                 <div class="drawer-model-top">
                   <span class="n">${escapeHtml(m.model)}</span>
-                  <span class="v">${m.fmt} · ${costLabel(m)} · ${m.share}% · ${m.avg_fmt || "—"} · 命中 ${m.cache_hit ?? 0}%</span>
+                  <span class="v">${m.fmt} · ${escapeHtml(costLabel(m))}${avgSpan(m, true)} · ${formatTps(m.tps)} · 命中 ${m.cache_hit ?? 0}% · ${m.share}%</span>
                 </div>
                 <div class="drawer-model-bar"><i style="width:${Math.min(100, Math.max(m.share > 0 ? 2 : 0, m.share || 0))}%;background:${color}"></i></div>
               </div>`;
