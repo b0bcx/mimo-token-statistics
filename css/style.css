@@ -763,6 +763,10 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+/* 预估费用卡的第二行小字（次均），紧跟日均那行 */
+.kpi-meta-sub {
+  margin-top: 2px;
+}
 
 /* ── Panels ──────────────────────────────────────────────── */
 .panel {

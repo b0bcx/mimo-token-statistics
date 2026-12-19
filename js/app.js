@@ -564,6 +564,11 @@
     } else {
       set("#kpi-cost-meta", "本期无已配价模型的消耗");
     }
+    // 次均费用单独一行，跟在日均下面
+    const perTurn = configured && t.turns ? (Number(t.cost) || 0) / t.turns : 0;
+    set("#kpi-cost-avg", perTurn > 0 ? `次均 ${money(perTurn)}` : "");
+    const avgEl = $("#kpi-cost-avg");
+    if (avgEl) avgEl.hidden = !avgEl.textContent;
 
     set("#kpi-speed", formatTps(t.tps));
     set("#kpi-speed-meta", `首字 ${formatMs(t.ttft_ms)} · ${exact(t.speed_n)} 次采样`);
