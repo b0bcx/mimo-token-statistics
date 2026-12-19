@@ -11,13 +11,6 @@
   let autoResizeEnabled = true;
   let lastSizeSent = "";
   let resizeObserver = null;
-  let isDragging = false;
-  let dragMoved = false;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let expandToggleEligible = false;
-  let moveScheduled = false;
-  let lastMoveEvent = null;
   let resetDragState = () => {};
 
   // 基础兜底样式：避免插件未设置背景时 iframe 画布透出白底（用户看到的「白色卡片」）
@@ -193,86 +186,51 @@
     return !!(target && target.closest && target.closest(INTERACTIVE_SEL));
   }
 
+  // 位置只由宿主控制条上的拖动手柄负责：插件内容按住不再移动悬浮块，
+  // 但轻点（位移 ≤ 5px）仍按 expand_on_click 处理。
   function setupDragBridge() {
+    let pressX = 0;
+    let pressY = 0;
+    let pressMoved = false;
+    let clickEligible = false;
+
     document.addEventListener(
       "pointerdown",
       (ev) => {
         if (ev.button !== 0) return;
-        const target = ev.target;
-        if (isInteractiveTarget(target)) return;
-
-        // 直接按住悬浮组件 / 悬浮窗面板任意非交互区域即可拖动，轻点（未拖超 5px）仍保留点击/展开交互
-        isDragging = true;
-        expandToggleEligible = !!context?.expandOnClick;
-        dragMoved = false;
-        dragStartX = ev.clientX;
-        dragStartY = ev.clientY;
-
-        post({
-          type: "plugin:drag-start",
-          clientX: ev.clientX,
-          clientY: ev.clientY,
-          pointerId: ev.pointerId,
-        });
+        if (isInteractiveTarget(ev.target)) return;
+        clickEligible = !!context?.expandOnClick;
+        pressMoved = false;
+        pressX = ev.clientX;
+        pressY = ev.clientY;
       },
       true
     );
 
-    // 合批：一帧最多发一条消息，避免高刷鼠标产生上百条跨进程消息
     window.addEventListener(
       "pointermove",
       (ev) => {
-        if (!isDragging) return;
-        if (!dragMoved && Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY) > 5) {
-          dragMoved = true;
-        }
-        if (!dragMoved) return;
-        lastMoveEvent = ev;
-        if (moveScheduled) return;
-        moveScheduled = true;
-        requestAnimationFrame(() => {
-          moveScheduled = false;
-          const e = lastMoveEvent;
-          if (!e || !isDragging || !dragMoved) return;
-          post({
-            type: "plugin:drag-move",
-            dx: e.clientX - dragStartX,
-            dy: e.clientY - dragStartY,
-            clientX: e.clientX,
-            clientY: e.clientY,
-          });
-        });
+        if (!clickEligible || pressMoved) return;
+        if (Math.hypot(ev.clientX - pressX, ev.clientY - pressY) > 5) pressMoved = true;
       },
       true
     );
 
-    const finishDrag = () => {
-      if (!isDragging && !expandToggleEligible) return;
-      const wasDragging = isDragging;
-      const moved = dragMoved;
-      const shouldToggle = expandToggleEligible && !moved;
-
-      isDragging = false;
-      expandToggleEligible = false;
-      dragMoved = false;
-
-      if (wasDragging) {
-        post({ type: "plugin:drag-end", moved });
-      }
+    const finishPress = () => {
+      const shouldToggle = clickEligible && !pressMoved;
+      clickEligible = false;
+      pressMoved = false;
       if (shouldToggle) {
         post({ type: "plugin:ui-expand", expanded: !context?.expanded });
       }
     };
-    window.addEventListener("pointerup", finishDrag, true);
-    window.addEventListener("pointercancel", finishDrag, true);
-    window.addEventListener("blur", finishDrag, true);
+    window.addEventListener("pointerup", finishPress, true);
+    window.addEventListener("pointercancel", finishPress, true);
+    window.addEventListener("blur", finishPress, true);
 
-    // 拖动交由宿主遮罩接管后，iframe 收不到 pointerup，这里靠宿主事件复位状态
     resetDragState = () => {
-      isDragging = false;
-      dragMoved = false;
-      expandToggleEligible = false;
-      lastMoveEvent = null;
+      clickEligible = false;
+      pressMoved = false;
     };
   }
 

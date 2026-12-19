@@ -157,11 +157,15 @@
     return { x: Math.round(nx), y: Math.round(ny) };
   }
 
-  function sendToPlugin(rec, msg) {
-    if (!rec?.iframe?.contentWindow) return;
+  function postToWindow(win, msg) {
+    if (!win) return;
     try {
-      rec.iframe.contentWindow.postMessage({ __mimoPlugin: true, dir: "to-plugin", ...msg }, "*");
+      win.postMessage({ __mimoPlugin: true, dir: "to-plugin", ...msg }, "*");
     } catch (_) {}
+  }
+
+  function sendToPlugin(rec, msg) {
+    postToWindow(rec?.iframe?.contentWindow, msg);
   }
 
   // 拖动状态广播给所有插件：拖任意一个时其它插件的动画一起冻结，避免抢同一帧
@@ -575,10 +579,13 @@
     };
   }
 
-  async function handleRpc(rec, msg) {
+  async function handleRpc(rec, msg, sourceWin) {
     const { id, method, params = {} } = msg;
     const reply = (ok, result, error) => {
-      sendToPlugin(rec, { type: "host:rpc-result", id, ok, result, error });
+      const payload = { type: "host:rpc-result", id, ok, result, error };
+      // 请求可能来自桌面置顶画中画里的那份 iframe，回复要回到发起方
+      if (sourceWin && sourceWin !== rec.iframe?.contentWindow) postToWindow(sourceWin, payload);
+      else sendToPlugin(rec, payload);
     };
 
     const reqPerm = RPC_PERM[method];
@@ -926,6 +933,14 @@
         }
       });
 
+      // 画中画里的插件只能 postMessage 到画中画窗口本身，这里转回主页面并打上来源标记，
+      // 否则 RPC（取数、读写存储）和握手消息全都收不到，画中画里就一直没数据
+      pipWin.addEventListener("message", (ev) => {
+        const data = ev.data;
+        if (!data || !data.__mimoPlugin || data.dir !== "to-host") return;
+        window.dispatchEvent(new MessageEvent("message", { data: { ...data, __pipId: id } }));
+      });
+
       toast(`「${manifest.display_name}」已弹出桌面置顶，可浮在浏览器外任意位置`, "success");
       return true;
     } catch (err) {
@@ -991,17 +1006,23 @@
     if (!msg || !msg.__mimoPlugin || msg.dir !== "to-host") return;
 
     let rec = null;
+    let sourceWin = ev.source;
     for (const candidate of mounted.values()) {
-      if (candidate.iframe.contentWindow === ev.source) {
+      if (candidate.iframe.contentWindow === ev.source || candidate.pipFrame?.contentWindow === ev.source) {
         rec = candidate;
         break;
       }
     }
+    // 画中画里的插件把消息发给的是画中画窗口，转发过来时靠这个标记认领
+    if (!rec && msg.__pipId) {
+      rec = mounted.get(msg.__pipId) || null;
+      sourceWin = rec?.pipFrame?.contentWindow || null;
+    }
     if (!rec) return;
+    const fromPip = !!rec.pipFrame && (sourceWin === rec.pipFrame.contentWindow || msg.__pipId === rec.manifest.id);
 
     switch (msg.type) {
       case "plugin:hello": {
-        const fromPip = rec.pipFrame && ev.source === rec.pipFrame.contentWindow;
         const targetWin = fromPip ? rec.pipFrame.contentWindow : rec.iframe.contentWindow;
         if (!targetWin) break;
         const initCtx = fromPip
@@ -1021,10 +1042,10 @@
         break;
       }
       case "plugin:rpc":
-        handleRpc(rec, msg);
+        handleRpc(rec, msg, sourceWin);
         break;
       case "plugin:auto-size": {
-        if (rec.pipFrame && ev.source === rec.pipFrame.contentWindow) break;
+        if (fromPip) break;
         const w = Math.max(44, Math.min(720, Math.round(Number(msg.width) || 0)));
         const h = Math.max(32, Math.min(540, Math.round(Number(msg.height) || 0)));
         if (!w || !h) break;

@@ -3131,14 +3131,24 @@
     $("#btn-settings")?.addEventListener("click", openSettings);
     $("#settings-close")?.addEventListener("click", closeSettings);
     settingsBackdrop?.addEventListener("click", closeSettings);
-    // 设置开着时滚轮只滚弹窗内容，别把背后的页面带着一起滚
+    // 设置开着时，只有在弹窗里还能滚的前提下才放行滚轮；否则拦掉，
+    // 免得滚动传导到背后的页面（内层的价目表、规则列表照样滚）
+    const canScrollBy = (el, dy) => {
+      if (!el || el.nodeType !== 1) return false;
+      const cs = getComputedStyle(el);
+      if (!/(auto|scroll)/.test(cs.overflowY)) return false;
+      if (el.scrollHeight <= el.clientHeight + 1) return false;
+      return dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    };
     document.addEventListener(
       "wheel",
       (e) => {
-        if (!settingsOpen()) return;
-        const body = e.target instanceof Element ? e.target.closest(".modal-body") : null;
-        // 弹窗内容自己还能滚就放行，滚到底由 overscroll-behavior 拦住
-        if (body && body.scrollHeight > body.clientHeight + 1) return;
+        if (!settingsOpen() || !e.deltaY) return;
+        if (e.target instanceof Element) {
+          for (let el = e.target; el && el !== document.body; el = el.parentElement) {
+            if (canScrollBy(el, e.deltaY)) return;
+          }
+        }
         e.preventDefault();
       },
       { passive: false }
