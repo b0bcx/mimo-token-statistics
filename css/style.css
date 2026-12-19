@@ -242,6 +242,10 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   background: var(--surface-2);
   border: 1px solid var(--border-subtle);
 }
+/* 设置弹窗没有副标题，标题与关闭按钮在标题栏里垂直居中 */
+.settings-modal .modal-head {
+  align-items: center;
+}
 .set-tab {
   display: inline-flex;
   align-items: center;
@@ -264,28 +268,25 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   border-color: var(--border-subtle);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
-.set-tab-badge {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 0 6px;
-  min-width: 18px;
-  height: 17px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
 .settings-modal .modal-body.settings-body {
   gap: 12px;
   padding-top: 16px;
+  /* 用文档流排内容，别让 flex 把长内容压扁（压扁就不会滚动了） */
+  display: block;
 }
 .set-pane {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  /* 内容再长也別被 flex 压扁，让弹窗自己出现滚动条 */
+  flex-shrink: 0;
+}
+/* 同理：里面的每一层卡片都按自身高度排，溢出交给 .modal-body 滚动 */
+.settings-body .set-pane > *,
+.settings-body .plug-section > *,
+.settings-body .plug-list > * {
+  flex-shrink: 0;
 }
 .set-card {
   background: var(--surface);
@@ -1689,6 +1690,8 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   padding: 16px 18px 22px;
   overflow-y: auto;
   overflow-x: hidden;
+  /* 弹窗内容滚到底后不要再把背后的页面一起滚走 */
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;

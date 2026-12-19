@@ -160,6 +160,17 @@
     !!document.querySelector("#settings-modal")?.classList.contains("open");
   const drawerOpen = () => !!document.querySelector("#drawer")?.classList.contains("open");
 
+  // 抽屉和设置弹窗会先后打开，用引用计数保证最后一个关掉时才恢复页面滚动
+  let scrollLockCount = 0;
+  function lockScroll(on) {
+    scrollLockCount = Math.max(0, scrollLockCount + (on ? 1 : -1));
+    const locked = scrollLockCount > 0;
+    document.documentElement.classList.toggle("scroll-locked", locked);
+    document.body.classList.toggle("scroll-locked", locked);
+    document.body.style.overflow = locked ? "hidden" : "";
+    document.documentElement.style.overflow = locked ? "hidden" : "";
+  }
+
   function formatTok(n) {
     n = Number(n) || 0;
     if (!n) return "0";
@@ -1737,13 +1748,11 @@
     state.drawerId = id;
     const drawer = $("#drawer");
     const backdrop = $("#drawer-backdrop");
+    const drawerWasOpen = !!drawer?.classList.contains("open");
     drawer?.classList.add("open");
     drawer?.setAttribute("aria-hidden", "false");
     if (backdrop) backdrop.hidden = false;
-    document.documentElement.classList.add("scroll-locked");
-    document.body.classList.add("scroll-locked");
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
+    if (!drawerWasOpen) lockScroll(true);
 
     const title = $("#drawer-title");
     const sub = $("#drawer-sub");
@@ -1891,13 +1900,11 @@
     state.drawerQueued = false;
     const drawer = $("#drawer");
     const backdrop = $("#drawer-backdrop");
+    const drawerWasOpen = !!drawer?.classList.contains("open");
     drawer?.classList.remove("open");
     drawer?.setAttribute("aria-hidden", "true");
     if (backdrop) backdrop.hidden = true;
-    document.documentElement.classList.remove("scroll-locked");
-    document.body.classList.remove("scroll-locked");
-    document.body.style.overflow = "";
-    document.documentElement.style.overflow = "";
+    if (drawerWasOpen) lockScroll(false);
   }
 
   // ── insights ──────────────────────────────────────────────
@@ -2737,20 +2744,6 @@
     el.className = "plug-msg" + (cls ? " " + cls : "");
   }
 
-  function modeLabel(p) {
-    const base = { capsule: "悬浮胶囊", orb: "悬浮球", window: "悬浮窗" }[p.mode] || "悬浮窗";
-    return p.expanded_size && p.mode !== "window" ? `${base} · 可展开` : base;
-  }
-
-  function updatePluginIndicators() {
-    const activeCount = pluginState.installed.filter((p) => !p.error && p.state?.enabled !== false).length;
-    const badge = $("#tab-plugin-count");
-    if (badge) {
-      badge.textContent = String(activeCount);
-      badge.hidden = activeCount <= 0;
-    }
-  }
-
   const SVG_DOWNLOAD = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
   const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
   const SVG_RELOAD = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`;
@@ -2767,7 +2760,6 @@
     const box = $("#plug-installed-list");
     const cnt = $("#plug-installed-count");
     if (cnt) cnt.textContent = String(pluginState.installed.length);
-    updatePluginIndicators();
     if (!box) return;
 
     if (!pluginState.installed.length) {
@@ -2818,8 +2810,6 @@
 
   function renderPluginExamples() {
     const box = $("#plug-examples-grid");
-    const cnt = $("#plug-examples-count");
-    if (cnt) cnt.textContent = String(pluginState.examples.length);
     if (!box) return;
     if (!pluginState.examples.length) {
       box.innerHTML = "";
@@ -2835,7 +2825,6 @@
             <div class="plug-ex-icon">${icSvg}</div>
             <div style="min-width:0">
               <div class="plug-ex-title">${escapeHtml(ex.display_name || ex.id)}</div>
-              <div class="plug-ex-mode">${escapeHtml(modeLabel(ex))}</div>
             </div>
           </div>
           <p class="plug-ex-desc" style="margin-top:6px">${escapeHtml(ex.description || "")}</p>
@@ -3142,6 +3131,18 @@
     $("#btn-settings")?.addEventListener("click", openSettings);
     $("#settings-close")?.addEventListener("click", closeSettings);
     settingsBackdrop?.addEventListener("click", closeSettings);
+    // 设置开着时滚轮只滚弹窗内容，别把背后的页面带着一起滚
+    document.addEventListener(
+      "wheel",
+      (e) => {
+        if (!settingsOpen()) return;
+        const body = e.target instanceof Element ? e.target.closest(".modal-body") : null;
+        // 弹窗内容自己还能滚就放行，滚到底由 overscroll-behavior 拦住
+        if (body && body.scrollHeight > body.clientHeight + 1) return;
+        e.preventDefault();
+      },
+      { passive: false }
+    );
 
     // 设置顶部标签切换
     $$(".set-tab").forEach((btn) => {
