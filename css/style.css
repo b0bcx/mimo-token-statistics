@@ -154,16 +154,15 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   gap: 8px;
   position: relative;
 }
-/* 刷新按钮里的快捷键提示：只淡一点，不加框 */
+/* 刷新按钮的图标位就是快捷键字母 R，后面跟「刷新」文字 */
 .btn .btn-key {
   font-style: normal;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
-  color: var(--text-3);
-  margin-left: -1px;
+  color: var(--text-2);
   user-select: none;
   pointer-events: none;
 }
@@ -1957,8 +1956,8 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   .brand-mark { flex-shrink: 0; }
   .brand-mark svg { width: 18px; height: 18px; }
   .top-actions { gap: 6px; min-width: 0; }
-  .top-actions .btn span,
-  .top-actions .btn .btn-key { display: none; }
+  .top-actions .btn span { display: none; }
+  #btn-refresh .btn-key { font-size: 15px; color: var(--text-2); }
   .top-actions .btn.ghost {
     width: 34px;
     min-width: 34px;
