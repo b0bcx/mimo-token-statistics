@@ -1083,13 +1083,6 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   font-weight: 600;
   flex-shrink: 0;
 }
-/* 次均等次要数字：小一号灰字，别和主价格抢视线 */
-.cost-avg {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-3);
-  letter-spacing: 0;
-}
 
 /* ── Mid grids ───────────────────────────────────────────── */
 .top-grid {
