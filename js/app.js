@@ -667,7 +667,7 @@
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
           <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d)}</strong></div>
-          <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(d.tps)}</strong></div>
+          <div class="tt-row"><span>预估速度 / 首字</span><strong>${formatTps(d.tps)} · ${formatMs(d.ttft_ms)}</strong></div>
           <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
           <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(d.input)} / ${formatTok(d.output)} / ${formatTok(d.cache)}</strong></div>
           <div class="tt-row"><span>命中率</span><strong>${d.cache_hit ?? 0}%</strong></div>
@@ -1027,7 +1027,7 @@
         <div class="tt-title">${String(h).padStart(2, "0")}:00</div>
         <div class="tt-row"><span>消耗</span><strong>${formatTok(item.tokens)}（${exact(item.tokens)}）</strong></div>
         <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(item)}</strong></div>
-        <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(item.tps)}</strong></div>
+        <div class="tt-row"><span>预估速度 / 首字</span><strong>${formatTps(item.tps)} · ${formatMs(item.ttft_ms)}</strong></div>
         <div class="tt-row"><span>请求 / 次均</span><strong>${exact(item.turns)} 次/${item.avg_fmt || formatTok(item.turns ? item.tokens / item.turns : 0)}</strong></div>
         <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(tin)} / ${formatTok(tout)} / ${formatTok(tcache)}</strong></div>
         <div class="tt-row"><span>命中率</span><strong>${item.cache_hit ?? 0}%</strong></div>
@@ -1129,6 +1129,7 @@
           cache_write: 0,
           cost: 0,
           priced_n: 0,
+          parts: [],
         };
         cur.tokens += s.tokens;
         cur.turns += s.turns || 0;
@@ -1140,18 +1141,21 @@
         // 费用和已配价次数也要跟着合并，否则悬浮卡片会把已配价的模型当成未配价
         cur.cost += s.cost || 0;
         cur.priced_n += s.priced_n || 0;
+        cur.parts.push(s);
         modelMap.set(s.model, cur);
       });
     });
     const models = [...modelMap.values()]
       .sort((a, b) => b.tokens - a.tokens)
-      .map((m) => ({
+      .map(({ parts, ...m }) => ({
         ...m,
         cost_fmt: money(m.cost),
         share: tokens ? round1((m.tokens / tokens) * 100) : 0,
         cache_hit: m.cache_read + m.cache_write + m.input > 0
           ? Math.round((m.cache_read / (m.cache_read + m.cache_write + m.input)) * 100)
           : 0,
+        // 速度/首字按各时段采样数加权，多选时也能给出每个模型的值
+        ...poolSpeed(parts),
       }));
     showHourDetail(
       {
