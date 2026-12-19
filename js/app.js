@@ -217,9 +217,9 @@
     return tps > 0 ? formatTps(tps) : "";
   }
 
-  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度 · 占比（费用加粗、次均小一号、占比弱化）
+  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度 · 占比（费用加粗、占比弱化）
   function rankMetaHtml(fmt, share, obj) {
-    const parts = [escapeHtml(fmt), escapeHtml(costLabel(obj)) + avgSpan(obj, true)];
+    const parts = [escapeHtml(fmt), escapeHtml(costLabel(obj)) + avgSpan(obj)];
     const speed = speedInline(obj);
     if (speed) parts.push(escapeHtml(speed));
     return `<strong>${parts.filter(Boolean).join(" · ")}</strong> · ${escapeHtml(formatShare(share))}`;
@@ -242,16 +242,15 @@
     return money(cost / turns);
   }
 
-  // 「¥14.39 / ¥0.12」的统一写法：默认同字号，只有进度条行的外显摘要才把次均降一号
-  function costWithAvg(obj, small = false) {
-    return escapeHtml(costText(obj)) + avgSpan(obj, small);
+  // 「¥14.39 / ¥0.12」的统一写法：两个价格同字号，只靠斜杠配对
+  function costWithAvg(obj) {
+    return escapeHtml(costText(obj)) + avgSpan(obj);
   }
 
   // 次均那半个片段（含斜杠），供各类模板复用
-  function avgSpan(obj, small = false) {
+  function avgSpan(obj) {
     const avg = avgCost(obj);
-    if (!avg) return "";
-    return small ? ` <span class="cost-sub">/ ${avg}</span>` : ` / ${avg}`;
+    return avg ? ` / ${avg}` : "";
   }
 
   // 速度/首字是逐请求中位数，跨时段/跨天合并时按采样数加权，得到整体近似值
@@ -1820,7 +1819,7 @@
               <div class="drawer-model-row" ${modelHoverAttrs(m)}>
                 <div class="drawer-model-top">
                   <span class="n">${escapeHtml(m.model)}</span>
-                  <span class="v">${m.fmt} · ${escapeHtml(costLabel(m))}${avgSpan(m, true)} · ${formatTps(m.tps)} · 命中 ${m.cache_hit ?? 0}% · ${m.share}%</span>
+                  <span class="v">${m.fmt} · ${escapeHtml(costLabel(m))}${avgSpan(m)} · ${formatTps(m.tps)} · 命中 ${m.cache_hit ?? 0}% · ${m.share}%</span>
                 </div>
                 <div class="drawer-model-bar"><i style="width:${Math.min(100, Math.max(m.share > 0 ? 2 : 0, m.share || 0))}%;background:${color}"></i></div>
               </div>`;
