@@ -52,7 +52,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -752,7 +752,7 @@ def _save_items_cache() -> None:
         return
     payload = {
         "ver": ITEMS_CACHE_VER,
-        "server": VERSION,
+        "server": VERSION,  # 仅用于排查，不参与有效性判断
         "db": str(MIMO_DB_PATH),
         "prices_mtime": _PRICE_STATE.get("mtime"),
         "msg_count": _FULL_MSG_COUNT,
@@ -774,7 +774,11 @@ def _save_items_cache() -> None:
 
 
 def _load_items_cache() -> bool:
-    """从磁盘读回上次的解析结果；版本/库路径不一致就当没命中。"""
+    """从磁盘读回上次的解析结果。
+
+    有效性只看缓存格式版本和库路径：换了 server 版本不该让用户白等一次整库重扫，
+    只有 items 的字段或解析口径变了才需要提高 ITEMS_CACHE_VER。
+    """
     global _FULL_ITEMS, _FULL_META, _FULL_INDEX, _FULL_LAST_ID, _FULL_MSG_COUNT, _CACHE_SIG
     load_prices()
     try:
@@ -784,7 +788,6 @@ def _load_items_cache() -> bool:
     if (
         not isinstance(doc, dict)
         or doc.get("ver") != ITEMS_CACHE_VER
-        or doc.get("server") != VERSION
         or doc.get("db") != str(MIMO_DB_PATH)
     ):
         return False
@@ -2714,7 +2717,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "MiMoTokenStats/1.1.0"
+    server_version = f"MiMoTokenStats/{VERSION}"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
