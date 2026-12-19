@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -1544,7 +1544,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
     for h in range(24):
         hm = hour_models[h]
         stacks = []
-        other = {"tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0}
+        other = {"tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0, "priced": 0}
         for mid in top_models:
             st = hm.get(mid)
             if st:
@@ -1559,7 +1559,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
             stacks.append({"model": "其他", "tokens": 0, "fmt": "0", "share": 0, "turns": 0,
                            "input": 0, "output": 0, "reasoning": 0, "cache": 0, "cache_read": 0,
                            "cache_write": 0, "cache_hit": 0, "avg": 0, "avg_fmt": "0",
-                           "cost": 0, "cost_fmt": format_money(0), "tps": None,
+                           "cost": 0, "cost_fmt": format_money(0), "priced_n": 0, "tps": None,
                            "speed_n": 0, "ttft_ms": None, "ttft_n": 0})
         # hour-level cache/io aggregate
         h_in = h_out = h_cr = h_cw = 0
@@ -1771,11 +1771,12 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         "cache_write": 0,
         "turns": 0,
         "cost": 0.0,
+        "priced": 0,
     }
     models: Dict[str, Dict[str, Any]] = defaultdict(
         lambda: {
             "tokens": 0, "turns": 0, "input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0,
-            "cost": 0.0,
+            "cost": 0.0, "priced": 0,
         }
     )
     gstat: Dict[str, Any] = {}
@@ -1794,6 +1795,8 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         totals["cache_write"] += parsed["cache_write"]
         totals["turns"] += 1
         totals["cost"] += parsed.get("cost") or 0.0
+        if parsed.get("priced"):
+            totals["priced"] += 1
         bump_speed(gstat, parsed)
         st = models[parsed["model"]]
         st["tokens"] += parsed["total"]
@@ -1804,6 +1807,8 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         st["cache_read"] += parsed["cache_read"]
         st["cache_write"] += parsed["cache_write"]
         st["cost"] += parsed.get("cost") or 0.0
+        if parsed.get("priced"):
+            st["priced"] += 1
         bump_speed(st, parsed)
         turns.append(
             {
@@ -1836,6 +1841,7 @@ def session_detail(session_id: str) -> Dict[str, Any]:
             "cache_hit": cache_hit_rate(totals["cache_read"], totals["cache_write"], totals["input"]),
             "cost": round(totals["cost"], 6),
             "cost_fmt": format_money(totals["cost"]),
+            "priced_n": totals["priced"],
             **pack_speed(gstat),
         },
         "models": [
@@ -1928,7 +1934,7 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
             st = hm.get(mid)
             if st:
                 stacks.append(pack_mstat(mid, st, hour_tokens[h]))
-        o_tok = o_in = o_out = o_cr = o_cw = o_turns = 0
+        o_tok = o_in = o_out = o_cr = o_cw = o_turns = o_priced = 0
         o_cost = 0.0
         for mid, st in hm.items():
             if mid not in top_models:
@@ -1939,10 +1945,12 @@ def get_day_hourly(date_str: str) -> Dict[str, Any]:
                 o_cw += st.get("cache_write", 0)
                 o_turns += st.get("turns", 0)
                 o_cost += st.get("cost", 0.0) or 0.0
+                o_priced += st.get("priced", 0) or 0
         if o_tok or o_turns:
             stacks.append(pack_mstat("其他", {
                 "tokens": o_tok, "turns": o_turns, "input": o_in, "output": o_out,
                 "reasoning": 0, "cache_read": o_cr, "cache_write": o_cw, "cost": o_cost,
+                "priced": o_priced,
             }, hour_tokens[h]))
         hourly.append({
             "hour": h,
@@ -2308,7 +2316,7 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
             st = hm.get(mid)
             if st:
                 stacks.append(pack_mstat(mid, st, hour_tokens[h]))
-        o_tok = o_in = o_out = o_cr = o_cw = o_turns = 0
+        o_tok = o_in = o_out = o_cr = o_cw = o_turns = o_priced = 0
         o_cost = 0.0
         for mid, st in hm.items():
             if mid not in top_models:
@@ -2319,10 +2327,12 @@ def get_days_hourly(dates: List[str]) -> Dict[str, Any]:
                 o_cw += st.get("cache_write", 0)
                 o_turns += st.get("turns", 0)
                 o_cost += st.get("cost", 0.0) or 0.0
+                o_priced += st.get("priced", 0) or 0
         if o_tok or o_turns:
             stacks.append(pack_mstat("其他", {
                 "tokens": o_tok, "turns": o_turns, "input": o_in, "output": o_out,
                 "reasoning": 0, "cache_read": o_cr, "cache_write": o_cw, "cost": o_cost,
+                "priced": o_priced,
             }, hour_tokens[h]))
         hourly.append({
             "hour": h,

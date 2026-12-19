@@ -84,6 +84,10 @@
     // 当前列表展示所用的数据源（区间 or 选中日期）
     rankModels: null,
     rankProjects: null,
+    // 会话弹窗当前展示的会话，用于跟随主页自动刷新
+    drawerId: null,
+    drawerLoading: false,
+    drawerQueued: false,
   };
 
   function persistOpenRanks() {
@@ -150,7 +154,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.3.0"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.3.1"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");
@@ -200,6 +204,57 @@
     if (!obj) return "—";
     if (obj.priced_n === 0 && !(Number(obj.cost) > 0)) return "—";
     return obj.cost_fmt || money(obj.cost);
+  }
+
+  // 悬浮卡片/详情面板里的费用：说清「未配价」，而不是甩一个横杠让人猜
+  function costText(obj) {
+    if (!obj) return "—";
+    const cost = Number(obj.cost) || 0;
+    if (cost > 0) return obj.cost_fmt || money(cost);
+    if ((Number(obj.priced_n) || 0) > 0) return obj.cost_fmt || money(0);
+    return "未配价";
+  }
+
+  // 次均费用 = 费用 / 请求次数；没配价或没请求时返回 null，由调用方决定怎么省略
+  function avgCost(obj) {
+    const cost = Number(obj?.cost) || 0;
+    const turns = Number(obj?.turns) || 0;
+    if (!(cost > 0) || !turns) return null;
+    return money(cost / turns);
+  }
+
+  // 「预估费用 ¥14.39 · 次均 ¥0.12」的统一写法
+  function costWithAvg(obj) {
+    const avg = avgCost(obj);
+    return escapeHtml(costText(obj)) + (avg ? ` · 次均 ${avg}` : "");
+  }
+
+  // 速度/首字是逐请求中位数，跨时段/跨天合并时按采样数加权，得到整体近似值
+  function poolSpeed(items) {
+    let tpsSum = 0;
+    let tpsN = 0;
+    let ttftSum = 0;
+    let ttftN = 0;
+    for (const it of items || []) {
+      const n1 = Number(it?.speed_n) || 0;
+      const v1 = Number(it?.tps);
+      if (n1 > 0 && v1 > 0) {
+        tpsSum += v1 * n1;
+        tpsN += n1;
+      }
+      const n2 = Number(it?.ttft_n) || 0;
+      const v2 = Number(it?.ttft_ms);
+      if (n2 > 0 && v2 > 0) {
+        ttftSum += v2 * n2;
+        ttftN += n2;
+      }
+    }
+    return {
+      tps: tpsN ? round1(tpsSum / tpsN) : null,
+      speed_n: tpsN,
+      ttft_ms: ttftN ? Math.round(ttftSum / ttftN) : null,
+      ttft_n: ttftN,
+    };
   }
 
   function formatMs(ms) {
@@ -456,6 +511,9 @@
     }
 
     window.MimoPluginHost?.broadcastData(data);
+
+    // 弹窗（会话详情）也跟随刷新，避免主页更新了而弹窗还是旧数据
+    if (state.drawerId && drawerOpen()) scheduleDrawerRefresh();
   }
 
   function renderKPI(data) {
@@ -584,7 +642,7 @@
         return `
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
-          <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(d.cost_fmt || money(d.cost))}</strong></div>
+          <div class="tt-row"><span>预估费用</span><strong>${costWithAvg(d)}</strong></div>
           <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(d.tps)}</strong></div>
           <div class="tt-row"><span>首 token</span><strong>${formatMs(d.ttft_ms)}</strong></div>
           <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
@@ -644,12 +702,11 @@
     const tokens = Number(d.tokens) || 0;
     const share = Number(d.share) || 0;
     const turns = Number(d.turns) || 0;
-    const costFmt = costLabel({ cost_fmt: d.cost_fmt, priced_n: d.priced_n, cost: 0 });
     const tps = Number(d.tps) || 0;
     return `
       <div class="hc-title">${escapeHtml(d.model || "")}</div>
       <div class="hc-row"><span>消耗</span><strong>${formatTok(tokens)}（${exact(tokens)}）</strong></div>
-      <div class="hc-row"><span>预估费用</span><strong>${escapeHtml(costFmt)}</strong></div>
+      <div class="hc-row"><span>预估费用</span><strong>${costWithAvg(d)}</strong></div>
       <div class="hc-row"><span>占比</span><strong>${share}%</strong></div>
       ${turns ? `<div class="hc-row"><span>请求 / 次均</span><strong>${exact(turns)} 次/${formatTok(tokens / turns)}</strong></div>` : ""}
       ${tps ? `<div class="hc-row"><span>速度 / 首字</span><strong>${formatTps(tps)} · ${formatMs(d.ttft_ms)}</strong></div>` : ""}
@@ -658,7 +715,7 @@
   }
 
   function modelHoverAttrs(m) {
-    return `data-model="${escapeHtml(m.model)}" data-tokens="${m.tokens}" data-share="${m.share || 0}" data-turns="${m.turns || 0}" data-input="${m.input || 0}" data-output="${m.output || 0}" data-cache="${m.cache || 0}" data-cache-hit="${m.cache_hit || 0}" data-cost-fmt="${escapeHtml(m.cost_fmt || "")}" data-priced="${m.priced_n || 0}" data-tps="${m.tps || ""}" data-ttft="${m.ttft_ms ?? ""}"`;
+    return `data-model="${escapeHtml(m.model)}" data-tokens="${m.tokens}" data-share="${m.share || 0}" data-turns="${m.turns || 0}" data-input="${m.input || 0}" data-output="${m.output || 0}" data-cache="${m.cache || 0}" data-cache-hit="${m.cache_hit || 0}" data-cost="${m.cost || 0}" data-cost-fmt="${escapeHtml(m.cost_fmt || "")}" data-priced="${m.priced_n || 0}" data-tps="${m.tps || ""}" data-ttft="${m.ttft_ms ?? ""}"`;
   }
 
   function bindDayDetailHover(root) {
@@ -672,6 +729,7 @@
         output: row.dataset.output,
         cache: row.dataset.cache,
         cache_hit: row.dataset.cacheHit,
+        cost: Number(row.dataset.cost) || 0,
         cost_fmt: row.dataset.costFmt,
         priced_n: Number(row.dataset.priced) || 0,
         tps: row.dataset.tps,
@@ -698,7 +756,7 @@
         `
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${escapeHtml(payload.fmt || formatTok(payload.tokens))}</span><span class="ss-x">${exact(payload.tokens)}</span></div>
-          <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(payload.cost_fmt || money(payload.cost))}</span></div>
+          <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${costWithAvg(payload)}</span></div>
           <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(payload.tps)}</span></div>
           <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(payload.ttft_ms)}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(payload.turns)}</span></div>
@@ -948,7 +1006,7 @@
       return `
         <div class="tt-title">${String(h).padStart(2, "0")}:00</div>
         <div class="tt-row"><span>消耗</span><strong>${formatTok(item.tokens)}（${exact(item.tokens)}）</strong></div>
-        <div class="tt-row"><span>预估费用</span><strong>${escapeHtml(item.cost_fmt || money(item.cost))}</strong></div>
+        <div class="tt-row"><span>预估费用</span><strong>${costWithAvg(item)}</strong></div>
         <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(item.tps)}</strong></div>
         <div class="tt-row"><span>首 token</span><strong>${formatMs(item.ttft_ms)}</strong></div>
         <div class="tt-row"><span>请求 / 次均</span><strong>${exact(item.turns)} 次/${item.avg_fmt || formatTok(item.turns ? item.tokens / item.turns : 0)}</strong></div>
@@ -1081,9 +1139,8 @@
         cost_fmt: money(cost),
         cache_hit: cr + cw + input > 0 ? Math.round((cr / (cr + cw + input)) * 100) : 0,
         avg_fmt: formatTok(turns ? tokens / turns : 0),
-        // 速度/首字都是逐请求中位数，跨小时无法合并，多选时不展示
-        tps: null,
-        ttft_ms: null,
+        // 逐请求中位数无法直接相加，按各时段采样数加权得出整体近似值
+        ...poolSpeed(picked),
         stacks: models,
       },
       list[0],
@@ -1191,7 +1248,7 @@
         `
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${formatTok(h.tokens)}</span><span class="ss-x">${exact(h.tokens)}</span></div>
-          <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${escapeHtml(h.cost_fmt || money(h.cost))}</span></div>
+          <div class="ss-item"><span class="ss-l">预估费用</span><span class="ss-v">${costWithAvg(h)}</span></div>
           <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(h.tps)}</span></div>
           <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(h.ttft_ms)}</span></div>
           <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(h.turns)}</span></div>
@@ -1350,7 +1407,7 @@
         </div>
         <div class="rank-detail-grid">
           <div class="mini-row"><span class="n">请求 / 次均</span><span class="v">${exact(turns)} 次/${m.avg_fmt || formatTok(turns ? m.tokens / turns : 0)}</span></div>
-          <div class="mini-row"><span class="n">预估费用</span><span class="v">${escapeHtml(costLabel(m))}${m.priced_n && m.turns ? ` · 次均 ${money((m.cost || 0) / m.turns)}` : ""}</span></div>
+          <div class="mini-row"><span class="n">预估费用</span><span class="v">${costWithAvg(m)}</span></div>
           <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(m.tps)}${m.speed_n ? ` · ${exact(m.speed_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(m.ttft_ms)}${m.ttft_n ? ` · ${exact(m.ttft_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">入/出/缓存</span><span class="v">${formatTok(m.input)} / ${formatTok(m.output)} / ${formatTok(m.cache)}</span></div>
@@ -1626,8 +1683,16 @@
   }
 
   // ── drawer ────────────────────────────────────────────────
-  async function openDrawer(id) {
+  async function openDrawer(id, opts = {}) {
     if (!id) return;
+    const silent = !!opts.silent;
+    // 静默刷新排队即可；用户主动点开新会话时直接重开，旧请求回来按 id 丢弃
+    if (silent && state.drawerLoading) {
+      state.drawerQueued = true;
+      return;
+    }
+    state.drawerLoading = true;
+    state.drawerId = id;
     const drawer = $("#drawer");
     const backdrop = $("#drawer-backdrop");
     drawer?.classList.add("open");
@@ -1644,12 +1709,16 @@
     const kpis = $("#drawer-kpis");
     const models = $("#drawer-models");
     const turns = $("#drawer-turns");
-    if (title) title.textContent = "加载中…";
-    if (sub) sub.textContent = "";
-    if (scope) scope.innerHTML = "";
-    if (kpis) kpis.innerHTML = "";
-    if (models) models.innerHTML = "";
-    if (turns) turns.innerHTML = `<div class="turn-item"><div class="t-model">加载中…</div></div>`;
+    const turnsScroll = turns ? turns.scrollTop : 0;
+    // 静默刷新（主页数据更新时）不清空内容，避免闪一下「加载中」
+    if (!silent) {
+      if (title) title.textContent = "加载中…";
+      if (sub) sub.textContent = "";
+      if (scope) scope.innerHTML = "";
+      if (kpis) kpis.innerHTML = "";
+      if (models) models.innerHTML = "";
+      if (turns) turns.innerHTML = `<div class="turn-item"><div class="t-model">加载中…</div></div>`;
+    }
 
     // 会话用量表在选中日期时只统计那一天，而抽屉永远是整个会话，这里把口径写明白
     const dayRow = (state.sessions || []).find((s) => s.id === id);
@@ -1658,6 +1727,7 @@
     try {
       const d = await fetchJSON(`/api/session?id=${encodeURIComponent(id)}`);
       if (!d.ok) throw new Error(d.error || "加载失败");
+      if (state.drawerId !== id) return;
       if (title) title.textContent = d.title || id;
       if (sub) sub.textContent = d.directory || id;
       if (scope) {
@@ -1683,9 +1753,12 @@
         const nTurns = t.turns || 0;
         const avgFmt = formatTok(nTurns ? t.tokens / nTurns : 0);
         const cache = t.cache_read + t.cache_write;
+        const perTurnCost = avgCost(t);
         kpis.innerHTML = `
           <div class="dk"><div class="l">消耗</div><div class="v">${t.fmt}</div></div>
-          <div class="dk"><div class="l">预估费用</div><div class="v v-sm">${escapeHtml(t.cost_fmt || money(t.cost))}</div></div>
+          <div class="dk"><div class="l">预估费用</div><div class="v v-sm">${escapeHtml(costText(t))}</div>${
+            perTurnCost ? `<div class="dk-sub">次均 ${perTurnCost}</div>` : ""
+          }</div>
           <div class="dk"><div class="l">请求 / 次均</div><div class="v v-sm">${exact(nTurns)} 次/${avgFmt}</div></div>
           <div class="dk dk-speed"><div class="l">速度 / 首字</div><div class="v v-sm">${formatTps(t.tps)} · ${formatMs(t.ttft_ms)}</div></div>
           <div class="dk dk-io-desktop"><div class="l">入 / 出 / 缓存</div>
@@ -1762,13 +1835,28 @@
           </div>`;
             })
             .join("") || `<div class="turn-item"><div class="t-model">无请求记录</div></div>`);
+        if (silent) turns.scrollTop = turnsScroll;
       }
     } catch (err) {
       if (turns) turns.innerHTML = `<div class="turn-item"><div class="t-model">加载失败：${escapeHtml(err.message)}</div></div>`;
+    } finally {
+      state.drawerLoading = false;
+      if (state.drawerQueued) {
+        state.drawerQueued = false;
+        scheduleDrawerRefresh();
+      }
     }
   }
 
+  // 主页数据刷新时同步刷新弹窗内容（保持滚动位置，不闪「加载中」）
+  function scheduleDrawerRefresh() {
+    if (!state.drawerId || !drawerOpen()) return;
+    openDrawer(state.drawerId, { silent: true });
+  }
+
   function closeDrawer() {
+    state.drawerId = null;
+    state.drawerQueued = false;
     const drawer = $("#drawer");
     const backdrop = $("#drawer-backdrop");
     drawer?.classList.remove("open");

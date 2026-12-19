@@ -47,6 +47,7 @@
   const mounted = new Map(); // pluginId -> record
   const apiCache = new Map(); // url -> { ts, promise }
   let stageEl = null;
+  let dragShieldEl = null;
   let toastWrapEl = null;
   let currentTheme = () => document.documentElement.getAttribute("data-theme") || "dark";
   let getAppContext = () => ({ range: localStorage.getItem("mimo-ts-range") || "7", overview: null });
@@ -77,6 +78,12 @@
       toastWrapEl.id = "plugin-toasts";
       toastWrapEl.className = "plugin-toasts";
       document.body.appendChild(toastWrapEl);
+    }
+    // 拖动遮罩常驻 DOM（默认 hidden），拖动时只切 class，避免临时插入全屏图层造成首帧卡顿
+    if (!dragShieldEl) {
+      dragShieldEl = document.createElement("div");
+      dragShieldEl.className = "plugin-drag-shield";
+      document.body.appendChild(dragShieldEl);
     }
     return stageEl;
   }
@@ -155,6 +162,11 @@
     try {
       rec.iframe.contentWindow.postMessage({ __mimoPlugin: true, dir: "to-plugin", ...msg }, "*");
     } catch (_) {}
+  }
+
+  // 拖动状态广播给所有插件：拖任意一个时其它插件的动画一起冻结，避免抢同一帧
+  function broadcastDrag(dragging) {
+    for (const rec of mounted.values()) sendEvent(rec, "drag", { dragging });
   }
 
   function sendEvent(rec, event, payload) {
@@ -439,15 +451,6 @@
 
   // 拖动期间用一张全屏透明遮罩接管指针：后续移动全部在宿主文档内处理，
   // 不再需要 iframe 逐帧跨进程 postMessage，也不再每帧强制重排。
-  let dragShieldEl = null;
-
-  function ensureDragShield() {
-    if (!dragShieldEl) {
-      dragShieldEl = document.createElement("div");
-      dragShieldEl.className = "plugin-drag-shield";
-    }
-    return dragShieldEl;
-  }
 
   function startHostDrag(rec, startX, startY, pointerId, immediate = false) {
     if (rec.pinned || rec.morphing) return null;
@@ -464,11 +467,12 @@
     const baseY = rec.pos ? rec.pos.y : rect.top;
     const w = Math.round(rect.width) || rec.lastWidth || 260;
     const h = Math.round(rect.height) || rec.lastHeight || 60;
-    const { vw, vh, minTop, pad } = getViewportMetrics(true);
+    // 用缓存视口值，避免拖动开始时强制同步重排（首帧尖刺主要来自这里）
+    const { vw, vh, minTop, pad } = getViewportMetrics();
     const maxX = Math.max(pad, vw - w - pad);
     const maxY = Math.max(pad, vh - h - pad);
 
-    const shield = ensureDragShield();
+    const shield = dragShieldEl;
     let shielded = false;
     let moved = false;
     let finished = false;
@@ -487,11 +491,11 @@
     const onMove = (ev) => applyDelta(ev.clientX - startX, ev.clientY - startY);
     const onUp = () => finish();
 
-    // 遮罩延迟到真正开始拖动后再挂上：轻点仍由 iframe 收到 pointerup，点击/展开交互不受影响
+    // 遮罩延迟到真正开始拖动后再接管：轻点仍由 iframe 收到 pointerup，点击/展开交互不受影响
     function armShield() {
-      if (shielded || finished) return;
+      if (shielded || finished || !shield) return;
       shielded = true;
-      document.body.appendChild(shield);
+      shield.classList.add("armed");
       try {
         if (pointerId !== undefined && pointerId !== null) shield.setPointerCapture(pointerId);
       } catch (_) {}
@@ -509,7 +513,7 @@
         moved = true;
         if (rec.expanded) rec.expandedDragged = true;
         rec.shell.classList.add("dragging");
-        sendEvent(rec, "drag", { dragging: true });
+        broadcastDrag(true);
         armShield();
       }
       targetX = Math.min(maxX, Math.max(pad, baseX + dx));
@@ -529,14 +533,14 @@
             `translate3d(${Math.round(targetX - baseX)}px, ${Math.round(targetY - baseY)}px, 0)`;
         }
       }
-      if (shielded) {
+      if (shielded && shield) {
         shield.removeEventListener("pointermove", onMove);
         shield.removeEventListener("pointerup", onUp);
         shield.removeEventListener("pointercancel", onUp);
         window.removeEventListener("pointerup", onUp, true);
         window.removeEventListener("pointercancel", onUp, true);
         window.removeEventListener("blur", onUp, true);
-        shield.remove();
+        shield.classList.remove("armed");
       }
       rec.shell.classList.remove("dragging");
       rec.iframeDrag = null;
@@ -545,7 +549,7 @@
         rec.shell.style.transform = "";
         return false;
       }
-      sendEvent(rec, "drag", { dragging: false });
+      broadcastDrag(false);
       const snapped = snapEdge(targetX, targetY, w, h);
       // 先写 left/top 再清 transform：同一帧内完成，肉眼无跳动
       rec.pos = { x: snapped.x, y: snapped.y };

@@ -22,7 +22,11 @@
 
   // 基础兜底样式：避免插件未设置背景时 iframe 画布透出白底（用户看到的「白色卡片」）
   (function injectBaseStyle() {
-    const css = ":where(html),:where(body){background:transparent;}:where(body){margin:0;}";
+    const css =
+      ":where(html),:where(body){background:transparent;}" +
+      ":where(body){margin:0;}" +
+      // 拖动时冻结插件内部的动画/过渡，避免和宿主搬运图层抢同一帧
+      "html.mimo-dragging *,html.mimo-dragging *::before,html.mimo-dragging *::after{animation-play-state:paused!important;transition:none!important}";
     const add = () => {
       const el = document.createElement("style");
       el.textContent = css;
@@ -307,6 +311,7 @@
         if (context) context.theme = payload.theme;
         applyTheme(payload.theme, payload.vars);
       } else if (evName === "drag" && payload) {
+        document.documentElement.classList.toggle("mimo-dragging", !!payload.dragging);
         if (!payload.dragging) resetDragState();
       } else if (evName === "expand" && payload) {
         if (context) context.expanded = !!payload.expanded;

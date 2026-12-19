@@ -72,6 +72,12 @@ html[data-theme="light"] .plugin-float:hover {
   background: transparent;
   cursor: grabbing;
   touch-action: none;
+  visibility: hidden;
+  pointer-events: none;
+}
+.plugin-drag-shield.armed {
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .plugin-mode-capsule {
