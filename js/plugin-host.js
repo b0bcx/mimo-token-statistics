@@ -89,8 +89,8 @@
     requestAnimationFrame(() => el.classList.add("show"));
     setTimeout(() => {
       el.classList.remove("show");
-      setTimeout(() => el.remove(), 240);
-    }, 2800);
+      setTimeout(() => el.remove(), 220);
+    }, 2600);
   }
 
   async function fetchCachedJSON(url, ttlMs = 5000) {
@@ -99,9 +99,7 @@
     if (hit && now - hit.ts < ttlMs) return hit.promise;
     const promise = fetch(url, { cache: "no-store", credentials: "same-origin" })
       .then((r) => {
-        if (!r.ok) {
-          throw new Error(`HTTP ${r.status}`);
-        }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
       .catch((err) => {
@@ -170,7 +168,7 @@
   }
 
   function computeDefaultPosition(rec) {
-    const { vw, vh, minTop, pad } = getViewportMetrics();
+    const { vw, vh, minTop } = getViewportMetrics();
     const rect = rec.shell.getBoundingClientRect();
     const w = rect.width || rec.lastWidth || 260;
     const h = rect.height || rec.lastHeight || 60;
@@ -228,6 +226,7 @@
       pinned: rec.pinned,
       theme: currentTheme(),
       range: ctx.range,
+      overview: ctx.overview || null,
       money: ctx.overview?.money || { currency: "CNY", symbol: "¥", configured: 0 },
       viewport: { width: window.innerWidth, height: window.innerHeight },
     };
@@ -239,11 +238,24 @@
     rec.shell.classList.add(`plugin-mode-${mode}`);
     if (rec.expanded) rec.shell.classList.add("is-expanded");
     rec.shell.classList.toggle("is-pinned", !!rec.pinned);
-    const expBtn = rec.shell.querySelector(".pc-btn-expand");
-    if (expBtn) {
-      expBtn.title = rec.expanded ? "收起" : "展开";
-      expBtn.classList.toggle("active", rec.expanded);
+  }
+
+  function getDefaultBoxSize(rec) {
+    const mode = rec.manifest.mode || "capsule";
+    const sz = rec.manifest.size || { width: "auto", height: "auto" };
+    if (mode === "orb") {
+      const w = typeof sz.width === "number" ? sz.width : 66;
+      const h = typeof sz.height === "number" ? sz.height : w;
+      return { w, h };
     }
+    if (mode === "capsule") {
+      const w = rec.compactAutoSize?.w || (typeof sz.width === "number" ? sz.width : 260);
+      const h = rec.compactAutoSize?.h || (typeof sz.height === "number" ? sz.height : 38);
+      return { w, h };
+    }
+    const w = typeof sz.width === "number" ? sz.width : 320;
+    const h = typeof sz.height === "number" ? sz.height : 200;
+    return { w, h };
   }
 
   function applyDefaultSize(rec) {
@@ -252,7 +264,6 @@
     const shell = rec.shell;
 
     if (mode === "capsule") {
-      shell.style.borderRadius = "";
       if (sz.width === "auto") {
         shell.style.width = rec.compactAutoSize ? `${rec.compactAutoSize.w}px` : "max-content";
       } else {
@@ -264,13 +275,11 @@
         shell.style.height = `${sz.height}px`;
       }
     } else if (mode === "orb") {
-      shell.style.borderRadius = "";
-      const w = typeof sz.width === "number" ? sz.width : 64;
+      const w = typeof sz.width === "number" ? sz.width : 66;
       const h = typeof sz.height === "number" ? sz.height : w;
       shell.style.width = `${w}px`;
       shell.style.height = `${h}px`;
     } else {
-      shell.style.borderRadius = "";
       const w = typeof sz.width === "number" ? sz.width : 320;
       const h = typeof sz.height === "number" ? sz.height : 200;
       shell.style.width = `${w}px`;
@@ -278,98 +287,198 @@
     }
   }
 
+  // 按鼠标点击的当前锚点方向自然展开：能向右展就向右，不够才向左；能向下展就向下，不够才向上
+  function computeAnchoredRect(before, targetW, targetH) {
+    const { vw, vh, minTop, pad } = getViewportMetrics();
+    const right = before.left + before.width;
+    const bottom = before.top + before.height;
+
+    let nx;
+    if (before.left + targetW + pad <= vw) {
+      nx = before.left;
+    } else {
+      nx = right - targetW;
+    }
+
+    let ny;
+    if (before.top + targetH + pad <= vh) {
+      ny = before.top;
+    } else {
+      ny = bottom - targetH;
+    }
+
+    const clamped = clampPos(nx, ny, targetW, targetH, minTop);
+    const originX = Math.round(Math.max(0, Math.min(targetW, before.left + before.width / 2 - clamped.x)));
+    const originY = Math.round(Math.max(0, Math.min(targetH, before.top + before.height / 2 - clamped.y)));
+    return { x: clamped.x, y: clamped.y, originX, originY };
+  }
+
+  // 纯 GPU transform 缩放淡入/淡出，不对 iframe 做逐帧 width/height 重排，彻底消除卡顿
+  function animateShell(rec, keyframes, duration) {
+    if (rec.anim) {
+      try {
+        rec.anim.cancel();
+      } catch (_) {}
+      rec.anim = null;
+    }
+    if (typeof rec.shell.animate !== "function") return null;
+    rec.anim = rec.shell.animate(keyframes, {
+      duration,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "none",
+    });
+    return rec.anim;
+  }
+
   function setExpanded(rec, expanded, save = false) {
     if (rec.expanded === !!expanded) return;
     const expSz = rec.manifest.expanded_size;
+    if (!expSz) return;
+    if (rec.morphing) return;
+
     const rectBefore = rec.shell.getBoundingClientRect();
-    const wasNearRight = rectBefore.left + rectBefore.width / 2 > window.innerWidth / 2;
-    const wasNearBottom = rectBefore.top + rectBefore.height / 2 > window.innerHeight / 2;
+    const beforeBox = {
+      left: rec.pos ? rec.pos.x : rectBefore.left,
+      top: rec.pos ? rec.pos.y : rectBefore.top,
+      width: rectBefore.width || 66,
+      height: rectBefore.height || 66,
+    };
 
-    rec.expanded = !!expanded;
-    updateShellModeClass(rec);
-
-    if (rec.expanded && expSz) {
+    if (expanded) {
+      rec.expanded = true;
+      rec.expandedDragged = false;
+      rec.shell.dataset.restoreX = String(Math.round(beforeBox.left));
+      rec.shell.dataset.restoreY = String(Math.round(beforeBox.top));
+      updateShellModeClass(rec);
       rec.shell.style.width = `${expSz.width}px`;
       rec.shell.style.height = `${expSz.height}px`;
-      const newW = expSz.width;
-      const newH = expSz.height;
-      let nx = rec.pos ? rec.pos.x : rectBefore.left;
-      let ny = rec.pos ? rec.pos.y : rectBefore.top;
-      if (wasNearRight) nx = rectBefore.right - newW;
-      if (wasNearBottom) ny = rectBefore.bottom - newH;
-      applyPosition(rec, nx, ny, save);
+
+      const next = computeAnchoredRect(beforeBox, expSz.width, expSz.height);
+      applyPosition(rec, next.x, next.y, save);
+      rec.shell.style.transformOrigin = `${next.originX}px ${next.originY}px`;
+
+      const startScaleX = Math.max(0.22, Math.min(0.65, beforeBox.width / expSz.width));
+      const startScaleY = Math.max(0.22, Math.min(0.65, beforeBox.height / expSz.height));
+      const anim = animateShell(
+        rec,
+        [
+          { transform: `scale(${startScaleX.toFixed(3)}, ${startScaleY.toFixed(3)})`, opacity: 0.45 },
+          { transform: "scale(1, 1)", opacity: 1 },
+        ],
+        200
+      );
+      if (anim) anim.onfinish = () => { rec.shell.style.transformOrigin = ""; };
+      sendEvent(rec, "expand", { expanded: true });
     } else {
-      applyDefaultSize(rec);
-      requestAnimationFrame(() => {
-        const r = rec.shell.getBoundingClientRect();
-        let nx = rec.pos ? rec.pos.x : r.left;
-        let ny = rec.pos ? rec.pos.y : r.top;
-        if (wasNearRight) nx = rectBefore.right - r.width;
-        if (wasNearBottom) ny = rectBefore.bottom - r.height;
-        applyPosition(rec, nx, ny, false);
-      });
+      const defSz = getDefaultBoxSize(rec);
+      // 若未拖动展开面板，收起时按原位锚点方向精确回到展开前的位置，往返对称不漂移
+      let restoreBox = beforeBox;
+      const rx = Number(rec.shell.dataset.restoreX);
+      const ry = Number(rec.shell.dataset.restoreY);
+      if (!rec.expandedDragged && Number.isFinite(rx) && Number.isFinite(ry)) {
+        restoreBox = { left: rx, top: ry, width: defSz.w, height: defSz.h };
+      }
+      const collapsedTarget = computeAnchoredRect(beforeBox, defSz.w, defSz.h);
+      rec.shell.style.transformOrigin = `${collapsedTarget.originX}px ${collapsedTarget.originY}px`;
+      rec.morphing = true;
+
+      const anim = animateShell(
+        rec,
+        [
+          { transform: "scale(1, 1)", opacity: 1 },
+          { transform: "scale(0.32, 0.32)", opacity: 0.25 },
+        ],
+        115
+      );
+      const finishCollapse = () => {
+        rec.morphing = false;
+        rec.expanded = false;
+        updateShellModeClass(rec);
+        applyDefaultSize(rec);
+        requestAnimationFrame(() => {
+          const r = rec.shell.getBoundingClientRect();
+          const targetPos = !rec.expandedDragged && Number.isFinite(rx) && Number.isFinite(ry)
+            ? clampPos(rx, ry, r.width || defSz.w, r.height || defSz.h, getViewportMetrics().minTop)
+            : clampPos(collapsedTarget.x, collapsedTarget.y, r.width || defSz.w, r.height || defSz.h, getViewportMetrics().minTop);
+          applyPosition(rec, targetPos.x, targetPos.y, false);
+          rec.shell.style.transformOrigin = `${Math.round(r.width / 2)}px ${Math.round(r.height / 2)}px`;
+          const pop = animateShell(
+            rec,
+            [
+              { transform: "scale(0.88)", opacity: 0.5 },
+              { transform: "scale(1)", opacity: 1 },
+            ],
+            130
+          );
+          if (pop) pop.onfinish = () => { rec.shell.style.transformOrigin = ""; };
+        });
+        sendEvent(rec, "expand", { expanded: false });
+      };
+      if (anim) anim.onfinish = finishCollapse;
+      else finishCollapse();
     }
-    sendEvent(rec, "expand", { expanded: rec.expanded });
   }
 
-  function startHostDrag(rec, startX, startY, deferVisual = false, useWindowCoords = false) {
-    if (rec.pinned) return null;
-    rec.dragging = true;
+  function startHostDrag(rec, startX, startY, useWindowCoords = false) {
+    if (rec.pinned || rec.morphing) return null;
     const rect = rec.shell.getBoundingClientRect();
     const baseX = rec.pos ? rec.pos.x : rect.left;
     const baseY = rec.pos ? rec.pos.y : rect.top;
-    const startClientX = startX;
-    const startClientY = startY;
     let moved = false;
     let winOriginX = null;
     let winOriginY = null;
+    let lastPos = { x: baseX, y: baseY };
+
+    const applyDelta = (dx, dy, threshold) => {
+      if (!moved && Math.hypot(dx, dy) > threshold) {
+        moved = true;
+        if (rec.expanded) rec.expandedDragged = true;
+        rec.shell.classList.add("dragging");
+        sendEvent(rec, "drag", { dragging: true });
+      }
+      if (!moved) return;
+      const { vw, vh, minTop, pad } = getViewportMetrics();
+      const w = rect.width || rec.lastWidth || 260;
+      const h = rect.height || rec.lastHeight || 60;
+      const clamped = clampPos(baseX + dx, baseY + dy, w, h, minTop);
+      lastPos = clamped;
+      // 拖动期间只用 GPU translate3d，零重排、丝滑 60fps
+      const tx = clamped.x - baseX;
+      const ty = clamped.y - baseY;
+      rec.shell.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    };
+
+    const commitDrop = () => {
+      rec.shell.style.transform = "";
+      rec.shell.classList.remove("dragging");
+      if (moved) {
+        sendEvent(rec, "drag", { dragging: false });
+        const w = rect.width || rec.lastWidth || 260;
+        const h = rect.height || rec.lastHeight || 60;
+        const snapped = snapEdge(lastPos.x, lastPos.y, w, h);
+        applyPosition(rec, snapped.x, snapped.y, true);
+      }
+      return moved;
+    };
 
     if (useWindowCoords) {
-      // 记录首帧全局坐标，移动期间改由宿主 window 接管 pointermove，避免 iframe 位移丢失指针捕获
       const onWinMove = (ev) => {
         if (winOriginX === null) {
           winOriginX = ev.clientX;
           winOriginY = ev.clientY;
           return;
         }
-        const dx = ev.clientX - winOriginX;
-        const dy = ev.clientY - winOriginY;
-        if (!moved && Math.hypot(dx, dy) > 2) {
-          moved = true;
-          rec.shell.classList.add("dragging");
-          sendEvent(rec, "drag", { dragging: true });
-        }
-        if (!moved) return;
-        rec.shell.style.transition = "none";
-        applyPosition(rec, baseX + dx, baseY + dy, false);
+        applyDelta(ev.clientX - winOriginX, ev.clientY - winOriginY, 4);
       };
       const finish = () => {
         window.removeEventListener("pointermove", onWinMove, true);
         window.removeEventListener("pointerup", onWinUp, true);
         window.removeEventListener("pointercancel", onWinUp, true);
-        rec.dragging = false;
-        rec.shell.style.transition = "";
-        rec.shell.classList.remove("dragging");
-        if (moved) {
-          sendEvent(rec, "drag", { dragging: false });
-        }
-        if (moved && rec.pos) {
-          const r = rec.shell.getBoundingClientRect();
-          const { minTop } = getViewportMetrics();
-          const snapped = snapEdge(rec.pos.x, rec.pos.y, r.width, r.height, minTop);
-          applyPosition(rec, snapped.x, snapped.y, true);
-          setTimeout(() => {
-            rec.suppressClick = false;
-          }, 80);
-        } else {
-          rec.suppressClick = false;
-        }
+        const didMove = commitDrop();
         rec.iframeDrag = null;
-        return moved;
+        return didMove;
       };
-      const onWinUp = () => {
-        finish();
-      };
+      const onWinUp = () => finish();
       window.addEventListener("pointermove", onWinMove, true);
       window.addEventListener("pointerup", onWinUp, true);
       window.addEventListener("pointercancel", onWinUp, true);
@@ -378,36 +487,10 @@
 
     return {
       move(cx, cy) {
-        const dx = cx - startClientX;
-        const dy = cy - startClientY;
-        if (!moved && Math.hypot(dx, dy) > 4) {
-          moved = true;
-          rec.shell.classList.add("dragging");
-          sendEvent(rec, "drag", { dragging: true });
-        }
-        if (!moved) return;
-        rec.shell.style.transition = "none";
-        applyPosition(rec, baseX + dx, baseY + dy, false);
+        applyDelta(cx - startX, cy - startY, 4);
       },
       end() {
-        rec.dragging = false;
-        rec.shell.style.transition = "";
-        rec.shell.classList.remove("dragging");
-        if (moved) {
-          sendEvent(rec, "drag", { dragging: false });
-        }
-        if (moved && rec.pos) {
-          const r = rec.shell.getBoundingClientRect();
-          const { minTop } = getViewportMetrics();
-          const snapped = snapEdge(rec.pos.x, rec.pos.y, r.width, r.height, minTop);
-          applyPosition(rec, snapped.x, snapped.y, true);
-          setTimeout(() => {
-            rec.suppressClick = false;
-          }, 80);
-        } else {
-          rec.suppressClick = false;
-        }
-        return moved;
+        return commitDrop();
       },
     };
   }
@@ -517,17 +600,15 @@
     badgeEl.className = "plugin-badge";
     badgeEl.hidden = true;
 
+    // 极简悬浮控制条（仅悬停出现，只有拖动和隐藏两个矢量图标）
     const chrome = document.createElement("div");
     chrome.className = "plugin-chrome";
     chrome.innerHTML = `
-      <span class="pc-drag" title="拖动移动位置" aria-label="拖动">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+      <span class="pc-drag" title="拖动位置" aria-label="拖动">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
       </span>
-      ${manifest.expanded_size ? `<button type="button" class="pc-btn pc-btn-expand" title="展开 / 收起" aria-label="展开 / 收起">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-      </button>` : ""}
-      <button type="button" class="pc-btn pc-btn-hide" title="暂时隐藏（可在设置中恢复）" aria-label="隐藏">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      <button type="button" class="pc-btn pc-btn-hide" title="暂时隐藏（可在设置恢复）" aria-label="隐藏">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
     `;
 
@@ -550,13 +631,14 @@
       visible,
       pinned: !!st.pinned,
       expanded: mode === "window",
+      morphing: false,
       pos: st.position && typeof st.position.x === "number" ? { x: st.position.x, y: st.position.y } : null,
       compactAutoSize: null,
       lastWidth: 260,
       lastHeight: 56,
       hostDrag: null,
       iframeDrag: null,
-      suppressClick: false,
+      anim: null,
     };
     mounted.set(id, rec);
 
@@ -575,34 +657,21 @@
       requestAnimationFrame(() => computeDefaultPosition(rec));
     }
 
-    // 点击置顶
     shell.addEventListener("pointerdown", () => {
-      if (rec.suppressClick) return;
+      if (rec.morphing) return;
       zCounter = Math.min(42, zCounter + 1);
       shell.style.zIndex = String(zCounter);
     });
 
-    // expand_on_click（适用于悬浮球或简单胶囊）
-    shell.addEventListener("click", () => {
-      if (rec.suppressClick) {
-        rec.suppressClick = false;
-        return;
-      }
-      if (manifest.expand_on_click && manifest.expanded_size) {
-        setExpanded(rec, !rec.expanded, false);
-      }
-    });
-
-    // 顶部微控制条拖拽
     const dragGrip = chrome.querySelector(".pc-drag");
     dragGrip?.addEventListener("pointerdown", (ev) => {
-      if (rec.pinned) return;
+      if (rec.pinned || rec.morphing) return;
       ev.preventDefault();
       ev.stopPropagation();
       try {
         dragGrip.setPointerCapture(ev.pointerId);
       } catch (_) {}
-      rec.hostDrag = startHostDrag(rec, ev.clientX, ev.clientY, true);
+      rec.hostDrag = startHostDrag(rec, ev.clientX, ev.clientY, false);
     });
     dragGrip?.addEventListener("pointermove", (ev) => {
       rec.hostDrag?.move(ev.clientX, ev.clientY);
@@ -614,17 +683,11 @@
     dragGrip?.addEventListener("pointerup", endHostDrag);
     dragGrip?.addEventListener("pointercancel", endHostDrag);
 
-    chrome.querySelector(".pc-btn-expand")?.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      setExpanded(rec, !rec.expanded, false);
-    });
-
     chrome.querySelector(".pc-btn-hide")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       setVisible(id, false);
     });
 
-    // 监听 iframe 加载完成后补发一次主题（兜底）
     iframe.addEventListener("load", () => {
       sendToPlugin(rec, {
         type: "host:init",
@@ -640,6 +703,9 @@
   function unmountPlugin(id) {
     const rec = mounted.get(id);
     if (!rec) return;
+    if (rec.anim) {
+      try { rec.anim.cancel(); } catch (_) {}
+    }
     rec.hostDrag?.end();
     rec.iframeDrag?.end();
     rec.shell.remove();
@@ -695,11 +761,9 @@
           desired.set(p.id, p);
         }
       }
-      // 卸载已删除或禁用的
       for (const id of [...mounted.keys()]) {
         if (!desired.has(id)) unmountPlugin(id);
       }
-      // 挂载或更新现有插件
       for (const [id, summary] of desired.entries()) {
         const existing = mounted.get(id);
         if (!existing) {
@@ -739,7 +803,6 @@
     }
   }
 
-  // 全局消息路由（验证 ev.source === rec.iframe.contentWindow）
   window.addEventListener("message", (ev) => {
     const msg = ev.data;
     if (!msg || !msg.__mimoPlugin || msg.dir !== "to-host") return;
@@ -774,9 +837,8 @@
           const prevW = rec.shell.getBoundingClientRect().width;
           rec.shell.style.width = w + "px";
           rec.shell.style.height = h + "px";
-          // 如果锚定在右侧，宽度变化时同步调整 left，避免胶囊飞出屏幕
           if (rec.pos && Math.abs(prevW - w) > 1) {
-            const { vw, pad } = getViewportMetrics();
+            const { vw } = getViewportMetrics();
             const wasRight = rec.pos.x + prevW / 2 > vw / 2;
             const nextX = wasRight ? rec.pos.x + (prevW - w) : rec.pos.x;
             applyPosition(rec, nextX, rec.pos.y, false);
@@ -816,16 +878,16 @@
         break;
       }
       case "plugin:drag-start":
-        if (!rec.pinned) {
-          rec.iframeDrag = startHostDrag(rec, msg.clientX || 0, msg.clientY || 0, true, true);
-        }
+        rec.iframeDrag = startHostDrag(rec, msg.clientX || 0, msg.clientY || 0, true);
         break;
       case "plugin:drag-move":
         rec.iframeDrag?.move(msg.clientX || 0, msg.clientY || 0);
         break;
       case "plugin:drag-end":
-        rec.iframeDrag?.end();
-        rec.iframeDrag = null;
+        if (msg.moved) rec.iframeDrag?.end();
+        else {
+          rec.iframeDrag?.end();
+        }
         break;
       case "plugin:error":
         rec.errOverlay.textContent = `插件异常：${msg.message}`;
@@ -834,15 +896,12 @@
     }
   });
 
-  // 窗口尺寸变化时把所有悬浮插件拉回可视区域
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      const { minTop } = getViewportMetrics();
       for (const rec of mounted.values()) {
         if (!rec.pos || rec.shell.hidden) continue;
-        const r = rec.shell.getBoundingClientRect();
         applyPosition(rec, rec.pos.x, rec.pos.y, false);
       }
     }, 120);

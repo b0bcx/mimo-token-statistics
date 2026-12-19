@@ -2800,24 +2800,7 @@ def _normalize_default_position(raw: Any) -> Dict[str, Any]:
 
 
 def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
-    """解析并校验插件目录（必须包含 SKILL.md，可选 manifest.json）。"""
-    skill_path = plugin_dir / "SKILL.md"
-    if not skill_path.is_file():
-        raise ValueError("插件包缺少必需的 SKILL.md 文件")
-
-    try:
-        skill_text = skill_path.read_text(encoding="utf-8")
-    except Exception as e:
-        raise ValueError(f"无法读取 SKILL.md：{e}")
-
-    try:
-        fm, skill_body = parse_skill_frontmatter(skill_text)
-    except ValueError:
-        raise
-    except Exception as e:
-        raise ValueError(f"SKILL.md frontmatter 解析失败：{e}")
-
-    # 可选 manifest.json 作为补充/覆盖
+    """解析并校验插件目录：推荐使用 manifest.json（简洁标准 JSON 配置），同时兼容仅含 SKILL.md 的包。"""
     mf: Dict[str, Any] = {}
     mf_path = plugin_dir / "manifest.json"
     if mf_path.is_file():
@@ -2828,32 +2811,46 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         except Exception as e:
             raise ValueError(f"manifest.json 格式错误：{e}")
 
-    # metadata.mimo-plugin 优先于顶层 frontmatter，再回落到 manifest.json
+    fm: Dict[str, Any] = {}
+    skill_body = ""
+    skill_path = plugin_dir / "SKILL.md"
+    if skill_path.is_file():
+        try:
+            skill_text = skill_path.read_text(encoding="utf-8")
+            fm, skill_body = parse_skill_frontmatter(skill_text)
+        except Exception as e:
+            if not mf:
+                raise ValueError(f"SKILL.md frontmatter 解析失败：{e}")
+
+    if not mf and not fm:
+        raise ValueError("插件包缺少 manifest.json 配置文件")
+
     meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
     mp = meta.get("mimo-plugin") if isinstance(meta.get("mimo-plugin"), dict) else {}
 
+    # manifest.json 优先，缺省时回落到 SKILL.md 的 metadata.mimo-plugin 与顶层 frontmatter
     def _pick(key: str, default: Any = None) -> Any:
+        if key in mf and mf[key] not in (None, ""):
+            return mf[key]
         if key in mp and mp[key] not in (None, ""):
             return mp[key]
         if key in fm and fm[key] not in (None, ""):
             return fm[key]
-        if key in mf and mf[key] not in (None, ""):
-            return mf[key]
         return default
 
-    pid = str(fm.get("name") or mf.get("name") or "").strip().lower()
+    pid = str(mf.get("name") or mf.get("id") or fm.get("name") or "").strip().lower()
     if not pid or not PLUGIN_ID_RE.match(pid):
         raise ValueError(
             f"插件 name 无效（收到「{pid}」）：必须为 2–64 位小写字母/数字/短横线，如 cost-trend-curve"
         )
 
-    description = str(fm.get("description") or mf.get("description") or "").strip()
+    description = str(mf.get("description") or fm.get("description") or "").strip()
     if not description:
-        raise ValueError("SKILL.md 缺少 description 描述字段")
+        raise ValueError("manifest.json 缺少 description 描述字段")
 
     version = str(_pick("version", "1.0.0")).strip()[:32] or "1.0.0"
     author = str(_pick("author", "")).strip()[:80]
-    license_str = str(fm.get("license") or mf.get("license") or "").strip()[:40]
+    license_str = str(mf.get("license") or fm.get("license") or "").strip()[:40]
     display_name = str(_pick("display_name", _pick("title", pid))).strip()[:60] or pid
     icon = str(_pick("icon", "🧩")).strip()[:16] or "🧩"
 
@@ -2925,6 +2922,8 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         "default_position": default_position,
         "refresh_interval": refresh_interval,
         "permissions": permissions,
+        "has_manifest_json": mf_path.is_file(),
+        "has_skill_md": skill_path.is_file(),
         "skill_body": skill_body[:20000],
         "file_count": len(files),
         "files": files[:100],
@@ -3108,8 +3107,8 @@ def _sanitize_zip_entries(zf: zipfile.ZipFile) -> List[Tuple[zipfile.ZipInfo, st
         prefix = next(iter(top_dirs)) + "/"
         valid_raw = [(info, rel[len(prefix) :]) for info, rel in valid_raw]
 
-    if not any(rel == "SKILL.md" for _, rel in valid_raw):
-        raise ValueError("插件压缩包根目录缺少 SKILL.md 文件")
+    if not any(rel in ("manifest.json", "SKILL.md") for _, rel in valid_raw):
+        raise ValueError("插件压缩包根目录缺少 manifest.json 配置文件")
 
     return valid_raw
 
@@ -4475,6 +4474,7 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     try:
                         html = _bundle_plugin_html(parts[2], detail)
+                        detail.pop("dir", None)
                         self._json({"ok": True, "plugin": detail, "html": html})
                     except Exception as e:
                         self._json({"ok": False, "error": f"打包插件失败：{e}"}, 500)

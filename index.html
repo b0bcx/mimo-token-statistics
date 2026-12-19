@@ -345,16 +345,18 @@
     </div>
 
     <div class="set-tabs" role="tablist" aria-label="设置分区">
-      <button type="button" class="set-tab active" data-set-tab="plugins" role="tab" aria-selected="true">
-        <span>悬浮插件</span>
-        <span class="set-tab-badge" id="tab-plugin-count" hidden>0</span>
-      </button>
-      <button type="button" class="set-tab" data-set-tab="pricing" role="tab" aria-selected="false">
-        <span>模型价格</span>
-      </button>
-      <button type="button" class="set-tab" data-set-tab="general" role="tab" aria-selected="false">
-        <span>常规与安全</span>
-      </button>
+      <div class="set-tabs-track">
+        <button type="button" class="set-tab active" data-set-tab="plugins" role="tab" aria-selected="true">
+          <span>悬浮插件</span>
+          <span class="set-tab-badge" id="tab-plugin-count" hidden>0</span>
+        </button>
+        <button type="button" class="set-tab" data-set-tab="pricing" role="tab" aria-selected="false">
+          <span>模型价格</span>
+        </button>
+        <button type="button" class="set-tab" data-set-tab="general" role="tab" aria-selected="false">
+          <span>常规与安全</span>
+        </button>
+      </div>
     </div>
 
     <div class="modal-body settings-body">
@@ -363,26 +365,28 @@
         <div class="plug-section">
           <div class="plug-hero">
             <div class="plug-dropzone" id="plug-dropzone" role="button" tabindex="0" aria-label="导入插件 ZIP 压缩包">
-              <div class="plug-drop-icon">📦</div>
-              <div class="plug-drop-title">导入悬浮插件 (.zip)</div>
-              <div class="plug-drop-sub">
-                拖入插件 <code>.zip</code> 包，或点击选择本地文件<br />
-                需包含标准 <code>SKILL.md</code> 与入口页面（≤ 10 MB）
+              <div class="plug-drop-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              </div>
+              <div class="plug-drop-text">
+                <div class="plug-drop-title">导入悬浮插件 (.zip)</div>
+                <div class="plug-drop-sub">拖入或点击上传 · 需含 <code>manifest.json</code> 与入口页面（≤ 10 MB）</div>
               </div>
               <input type="file" id="plug-file-input" accept=".zip,application/zip" hidden />
             </div>
 
             <div class="plug-skill-card">
-              <div>
-                <span class="plug-skill-badge">SKILL 规范 · AI 直接编写</span>
-                <h4 class="plug-skill-title" style="margin-top:6px">把官方 SKILL.md 发给任意 AI</h4>
-                <p class="plug-skill-desc">
-                  将插件开发规范交给 Claude / MiMo / Cursor / ChatGPT，描述你想要的胶囊、悬浮球或多模型曲线悬浮窗，导出 <code>.zip</code> 即可即插即用。
-                </p>
+              <div class="plug-skill-head">
+                <h4 class="plug-skill-title">AI 插件开发规范</h4>
+                <span class="plug-skill-badge">SKILL.md</span>
               </div>
               <div class="plug-skill-actions">
                 <button type="button" class="btn primary" id="plug-copy-skill">复制给 AI</button>
-                <button type="button" class="btn ghost" id="plug-dl-skill">下载 SKILL.md</button>
+                <button type="button" class="btn ghost" id="plug-dl-skill">下载 SKILL</button>
                 <button type="button" class="btn ghost" id="plug-toggle-skill">预览规范</button>
               </div>
             </div>
@@ -404,7 +408,7 @@
                 <span>已安装插件</span>
                 <span class="plug-count-pill" id="plug-installed-count">0</span>
               </div>
-              <span style="font-size:11.5px;color:var(--text-3)">开启后实时悬浮在界面上，可自由拖拽吸附</span>
+              <span style="font-size:11.5px;color:var(--text-3)">开启后悬浮在界面上</span>
             </div>
             <div class="plug-list" id="plug-installed-list">
               <div class="plug-empty">加载插件列表中…</div>
@@ -447,11 +451,11 @@
               </div>
             </div>
             <div class="price-stat-box">
-              <span class="price-stat-lbl">本机模型覆盖</span>
-              <button type="button" class="price-cov-pill" id="price-add-unpriced" title="把本机出现过但还没配价格的模型一键补进表里">
-                检查中…
+              <span class="price-stat-lbl">未配价模型</span>
+              <div class="price-stat-val" id="price-unpriced-count">—</div>
+              <button type="button" class="price-cov-pill" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里">
+                补齐未配价
               </button>
-              <span class="price-stat-sub">同名模型跨渠道价格可分别配置</span>
             </div>
           </div>
 

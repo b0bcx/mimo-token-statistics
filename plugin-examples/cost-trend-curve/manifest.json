@@ -1,0 +1,32 @@
+{
+  "name": "cost-trend-curve",
+  "display_name": "多模型费用曲线",
+  "description": "多模型费用与 Token 消费趋势：胶囊展示费用与迷你曲线，点击展开支持按日/按周/按月/按小时与多模型多曲线对比",
+  "version": "1.0.0",
+  "author": "MiMo Token Statistics",
+  "license": "MIT",
+  "icon": "📈",
+  "mode": "capsule",
+  "entry": "index.html",
+  "size": {
+    "width": "auto",
+    "height": "auto"
+  },
+  "expanded_size": {
+    "width": 420,
+    "height": 272
+  },
+  "expand_on_click": false,
+  "default_position": {
+    "anchor": "bottom-right",
+    "offsetX": 18,
+    "offsetY": 20
+  },
+  "refresh_interval": 15,
+  "permissions": [
+    "stats:read",
+    "timeseries:read",
+    "storage:read",
+    "storage:write"
+  ]
+}

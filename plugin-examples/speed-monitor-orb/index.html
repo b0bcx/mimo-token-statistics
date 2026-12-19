@@ -12,56 +12,67 @@
       -webkit-font-smoothing: antialiased;
     }
     #root { width: 100%; height: 100%; }
+
+    /* Collapsed circular orb */
     .orb {
       width: 100%; height: 100%;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      position: relative; cursor: pointer; user-select: none;
+      position: relative; cursor: grab; user-select: none;
       font-variant-numeric: tabular-nums;
+      -webkit-user-drag: none;
     }
+    .orb:active { cursor: grabbing; }
     .orb-svg {
       position: absolute; inset: 0; width: 100%; height: 100%;
       transform: rotate(-90deg);
+      pointer-events: none;
     }
     .orb-val {
       position: relative; z-index: 1;
       font-size: 16px; font-weight: 800; letter-spacing: -0.03em; line-height: 1;
+      pointer-events: none;
     }
     .orb-unit {
       position: relative; z-index: 1;
-      font-size: 9.5px; font-weight: 600; color: var(--text-3); margin-top: 2px;
+      font-size: 9px; font-weight: 600; color: var(--text-3); margin-top: 2px;
+      pointer-events: none;
     }
 
+    /* Expanded glass panel */
     .panel {
-      height: 100%; padding: 12px 14px;
-      display: flex; flex-direction: column; gap: 9px;
+      height: 100%; padding: 10px 13px;
+      display: flex; flex-direction: column; gap: 7px;
     }
     .head {
       display: flex; align-items: center; justify-content: space-between;
       cursor: grab; user-select: none;
     }
     .head:active { cursor: grabbing; }
-    .title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .title { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
     .chip {
       font-size: 10.5px; font-weight: 600; color: var(--accent);
       background: var(--accent-soft); padding: 2px 7px; border-radius: 999px;
     }
     .btn-sm {
-      height: 22px; padding: 0 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600;
+      height: 22px; padding: 0 8px; border-radius: 7px; font-size: 10.5px; font-weight: 600;
       color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border-subtle);
+      cursor: pointer;
     }
-    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-sm:hover { color: var(--text); border-color: var(--border); }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
     .kpi {
-      padding: 8px 10px; border-radius: 10px;
-      background: var(--surface); border: 1px solid var(--border-subtle);
+      padding: 7px 9px; border-radius: 9px;
+      background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+      border: 1px solid var(--border-subtle);
     }
-    .kpi-l { font-size: 10.5px; color: var(--text-3); font-weight: 600; }
-    .kpi-v { font-size: 17px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .kpi-l { font-size: 10px; color: var(--text-3); font-weight: 600; }
+    .kpi-v { font-size: 16px; font-weight: 800; margin-top: 1px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
     .kpi-v.accent { color: var(--accent); }
-    .kpi-m { font-size: 10px; color: var(--text-3); margin-top: 1px; }
+    .kpi-m { font-size: 9.5px; color: var(--text-3); margin-top: 1px; }
     .ranks { display: flex; flex-direction: column; gap: 5px; flex: 1; justify-content: center; }
     .r-row { display: flex; flex-direction: column; gap: 2px; }
     .r-top { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
-    .r-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 175px; }
+    .r-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
     .r-val { font-weight: 700; color: var(--text-2); }
     .r-bar { height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
     .r-fill { height: 100%; border-radius: 999px; }
@@ -76,28 +87,28 @@
     let range = "7";
     let data = null;
 
-    function render() {
+    function renderOrb() {
       const t = data?.totals || {};
       const hit = Math.max(0, Math.min(100, Number(t.cache_hit) || 0));
       const tps = t.tps ? Number(t.tps).toFixed(0) : "—";
+      const r = 28, c = 2 * Math.PI * r;
+      const dash = (hit / 100) * c;
+      root.innerHTML = `
+        <div class="orb" data-drag-handle title="点击展开速度监控 · 按住拖动">
+          <svg class="orb-svg" viewBox="0 0 66 66">
+            <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="3" />
+            <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--accent)" stroke-width="3"
+              stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" />
+          </svg>
+          <div class="orb-val">${tps}</div>
+          <div class="orb-unit">${data ? `${hit}% 缓存` : "t/s"}</div>
+        </div>`;
+    }
+
+    function renderPanel() {
+      const t = data?.totals || {};
+      const hit = Math.max(0, Math.min(100, Number(t.cache_hit) || 0));
       const tpsFull = t.tps ? `${Number(t.tps).toFixed(1)} t/s` : "—";
-
-      if (!expanded) {
-        const r = 28, c = 2 * Math.PI * r;
-        const dash = (hit / 100) * c;
-        root.innerHTML = `
-          <div class="orb">
-            <svg class="orb-svg" viewBox="0 0 66 66">
-              <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="3.2" />
-              <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--accent)" stroke-width="3.2"
-                stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" />
-            </svg>
-            <div class="orb-val">${tps}</div>
-            <div class="orb-unit">${hit}% 缓存</div>
-          </div>`;
-        return;
-      }
-
       const fast = (data?.by_model || [])
         .filter((m) => Number(m.tps) > 0)
         .sort((a, b) => b.tps - a.tps)
@@ -117,7 +128,7 @@
       root.innerHTML = `
         <div class="panel">
           <div class="head" data-drag-handle>
-            <div class="title">⚡ 速度监控 <span class="chip">${data?.range_label || range + "天"}</span></div>
+            <div class="title">速度监控 <span class="chip">${data?.range_label || range + "天"}</span></div>
             <button type="button" class="btn-sm" id="btn-col">收起</button>
           </div>
           <div class="kpis">
@@ -138,6 +149,11 @@
       document.getElementById("btn-col")?.addEventListener("click", () => MimoPlugin.ui.collapse());
     }
 
+    function render() {
+      if (expanded) renderPanel();
+      else renderOrb();
+    }
+
     async function load() {
       try {
         const ov = await MimoPlugin.getOverview({ range });
@@ -146,13 +162,20 @@
       render();
     }
 
+    // 立即先画出圆环骨架，消除首帧空白感
+    renderOrb();
+
     MimoPlugin.ready().then(async (ctx) => {
       expanded = !!ctx.expanded;
-      const saved = await MimoPlugin.storage.get("range", ctx.range || "7");
-      if (["today", "7", "14", "30", "90", "all"].includes(saved)) range = saved;
+      range = ctx.range || "7";
       render();
+      const saved = await MimoPlugin.storage.get("range", range);
+      if (["today", "7", "14", "30", "90", "all"].includes(saved)) range = saved;
       await load();
-      MimoPlugin.on("expand", ({ expanded: ex }) => { expanded = !!ex; render(); });
+      MimoPlugin.on("expand", ({ expanded: ex }) => {
+        expanded = !!ex;
+        render();
+      });
       MimoPlugin.on("data:update", () => load());
     });
   </script>

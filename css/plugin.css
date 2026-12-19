@@ -13,21 +13,18 @@
   position: fixed;
   box-sizing: border-box;
   pointer-events: auto;
-  background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
   backdrop-filter: blur(18px) saturate(165%);
   -webkit-backdrop-filter: blur(18px) saturate(165%);
-  border: 1px solid color-mix(in srgb, var(--border) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
   box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.16),
-    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 10px 28px rgba(0, 0, 0, 0.15),
+    0 2px 6px rgba(0, 0, 0, 0.06),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition:
-    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.18s ease,
-    border-color 0.18s ease;
-  will-change: left, top, width, height;
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+  will-change: transform;
 }
 
 html[data-theme="light"] .plugin-float {
@@ -117,23 +114,23 @@ html[data-theme="light"] .plugin-float:hover {
 /* Subtle floating micro-chrome on hover */
 .plugin-chrome {
   position: absolute;
-  top: -30px;
+  top: -28px;
   right: 0;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 4px;
+  padding: 2px 3px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
   border: 1px solid var(--border);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   opacity: 0;
   pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity 0.16s ease, transform 0.16s ease;
-  z-index: 5;
+  transform: translateY(3px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 6;
 }
 
 .plugin-float:hover .plugin-chrome,
@@ -261,68 +258,74 @@ html[data-theme="light"] .plugin-float:hover {
 .plug-section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
 }
 
 .plug-hero {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1.15fr 1fr;
   gap: 10px;
+  align-items: stretch;
 }
 
 .plug-dropzone {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 14px 14px;
-  border-radius: 14px;
-  border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
-  background:
-    radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%),
-    color-mix(in srgb, var(--surface-2) 65%, transparent);
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--border) 95%, var(--accent) 25%);
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
   cursor: pointer;
-  text-align: center;
-  transition: border-color 0.16s, background 0.16s, transform 0.14s, box-shadow 0.16s;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 .plug-dropzone:hover,
 .plug-dropzone.drag-over {
   border-color: var(--accent);
-  background:
-    radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 16%, transparent), transparent 65%),
-    var(--surface-2);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.plug-dropzone.drag-over {
-  transform: scale(1.01);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .plug-drop-icon {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--accent-soft);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-2);
+  flex-shrink: 0;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.plug-dropzone:hover .plug-drop-icon,
+.plug-dropzone.drag-over .plug-drop-icon {
   color: var(--accent);
-  font-size: 17px;
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.plug-drop-text {
+  min-width: 0;
+  flex: 1;
 }
 .plug-drop-title {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 650;
   color: var(--text);
+  line-height: 1.3;
 }
 .plug-drop-sub {
+  margin-top: 2px;
   font-size: 11px;
   color: var(--text-3);
-  line-height: 1.45;
+  line-height: 1.4;
 }
 .plug-drop-sub code {
   font-family: var(--mono);
-  font-size: 10.5px;
-  background: var(--surface-3);
-  padding: 1px 5px;
+  font-size: 10px;
+  background: var(--surface-2);
+  padding: 1px 4px;
   border-radius: 4px;
   color: var(--text-2);
 }
@@ -332,47 +335,49 @@ html[data-theme="light"] .plugin-float:hover {
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
-  padding: 13px 14px;
-  border-radius: 14px;
+  padding: 11px 13px;
+  border-radius: 12px;
   border: 1px solid var(--border-subtle);
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--violet) 8%, var(--surface)), var(--surface));
+  background: var(--surface);
+}
+.plug-skill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plug-skill-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
 }
 .plug-skill-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  padding: 2px 8px;
+  gap: 4px;
+  padding: 1px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--violet);
-  background: color-mix(in srgb, var(--violet) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--violet) 26%, transparent);
-}
-.plug-skill-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text);
-}
-.plug-skill-desc {
-  margin: 4px 0 0;
-  font-size: 11.5px;
+  font-size: 10px;
+  font-weight: 600;
   color: var(--text-3);
-  line-height: 1.5;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
 }
 .plug-skill-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 .plug-skill-actions .btn {
+  width: 100%;
   height: 30px;
-  padding: 0 10px;
+  min-height: 0;
+  padding: 0 8px;
   font-size: 11.5px;
+  font-weight: 600;
   border-radius: 8px;
+  justify-content: center;
 }
 
 .plug-msg {
@@ -430,9 +435,9 @@ html[data-theme="light"] .plugin-float:hover {
 .plug-item {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 9px 12px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 11px;
   border: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--surface-2) 48%, var(--surface));
   transition: border-color 0.15s, background 0.15s;
@@ -514,13 +519,13 @@ html[data-theme="light"] .plugin-float:hover {
 .plug-item-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .plug-icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   display: inline-grid;
   place-items: center;
@@ -529,6 +534,9 @@ html[data-theme="light"] .plugin-float:hover {
   border: 1px solid transparent;
   transition: background 0.14s, color 0.14s, border-color 0.14s;
 }
+.plug-icon-btn svg {
+  display: block;
+}
 .plug-icon-btn:hover {
   color: var(--text);
   background: var(--surface-2);
@@ -536,13 +544,23 @@ html[data-theme="light"] .plugin-float:hover {
 }
 .plug-icon-btn.danger:hover {
   color: var(--red);
-  background: color-mix(in srgb, var(--red) 14%, transparent);
-  border-color: color-mix(in srgb, var(--red) 25%, transparent);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--red) 24%, transparent);
 }
 .plug-icon-btn.active {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border-subtle);
+}
+.plug-icon-btn.active svg {
   color: var(--accent);
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.plug-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  margin: 0 4px;
 }
 
 .plug-examples-grid {
@@ -554,9 +572,9 @@ html[data-theme="light"] .plugin-float:hover {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 11px;
-  border-radius: 12px;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 11px;
   border: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--surface-2) 42%, var(--surface));
   transition: border-color 0.15s, transform 0.15s;
@@ -570,43 +588,49 @@ html[data-theme="light"] .plugin-float:hover {
   gap: 8px;
 }
 .plug-ex-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 16px;
+  color: var(--text-2);
   background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 .plug-ex-title {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text);
   line-height: 1.2;
 }
 .plug-ex-mode {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-3);
   margin-top: 1px;
 }
 .plug-ex-desc {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-3);
-  line-height: 1.45;
+  line-height: 1.4;
   margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .plug-ex-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
   gap: 6px;
+  margin-top: 2px;
 }
 .plug-ex-actions .btn {
-  flex: 1;
-  height: 28px;
+  height: 27px;
   min-height: 0;
   padding: 0 8px;
-  font-size: 11.5px;
-  border-radius: 8px;
+  font-size: 11px;
+  border-radius: 7px;
   justify-content: center;
 }
 

@@ -15,7 +15,7 @@
   let dragMoved = false;
   let dragStartX = 0;
   let dragStartY = 0;
-  let dragPointerId = null;
+  let expandToggleEligible = false;
 
   let resolveReady;
   const readyPromise = new Promise((resolve) => {
@@ -110,7 +110,6 @@
   function measureContent() {
     const body = document.body;
     if (!body) return null;
-    // 优先测真实可见内容节点，避免 #root/body 的 100% 宽高把胶囊撑成 iframe 默认尺寸
     const root = document.getElementById("root");
     let target = body;
     if (root && root.firstElementChild) {
@@ -135,7 +134,6 @@
     post({ type: "plugin:auto-size", width: size.width, height: size.height });
   }
 
-  // 监听 DOM 结构变化，确保胶囊内异步数据（如从 "…" 变为 "¥105.70"）立刻触发重测
   if (typeof MutationObserver !== "undefined") {
     const mo = new MutationObserver(() => {
       if (!autoResizeEnabled) return;
@@ -191,26 +189,30 @@
         const explicitHandle = target && target.closest && target.closest("[data-drag-handle]");
         const mode = context?.mode || "capsule";
         const fallbackBodyDrag = !hasDragHandles() && (mode === "capsule" || mode === "orb");
-        if (!explicitHandle && !fallbackBodyDrag) return;
+        const canDrag = !!(explicitHandle || fallbackBodyDrag);
+        // 悬浮球展开态下，点击非交互区域（或收起按钮之外）也可直接点一下收起
+        const canToggleExpand = !!(context?.expandOnClick && (!context.expanded || !canDrag));
 
-        if (explicitHandle || fallbackBodyDrag || context?.expandOnClick) {
-          isDragging = true;
-          dragMoved = false;
-          dragStartX = ev.clientX;
-          dragStartY = ev.clientY;
-          dragPointerId = ev.pointerId;
-          try {
-            window.setPointerCapture(ev.pointerId);
-          } catch (_) {}
-          if (explicitHandle || fallbackBodyDrag) {
-            post({
-              type: "plugin:drag-start",
-              clientX: ev.clientX,
-              clientY: ev.clientY,
-              screenX: ev.screenX,
-              screenY: ev.screenY,
-            });
-          }
+        if (!canDrag && !canToggleExpand) return;
+
+        isDragging = canDrag;
+        expandToggleEligible = canToggleExpand;
+        dragMoved = false;
+        dragStartX = ev.clientX;
+        dragStartY = ev.clientY;
+
+        try {
+          window.setPointerCapture(ev.pointerId);
+        } catch (_) {}
+
+        if (canDrag) {
+          post({
+            type: "plugin:drag-start",
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            screenX: ev.screenX,
+            screenY: ev.screenY,
+          });
         }
       },
       true
@@ -220,9 +222,10 @@
       "pointermove",
       (ev) => {
         if (!isDragging) return;
-        if (!dragMoved && Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY) > 4) {
+        if (!dragMoved && Math.hypot(ev.clientX - dragStartX, ev.clientY - dragStartY) > 5) {
           dragMoved = true;
         }
+        if (!dragMoved) return;
         post({
           type: "plugin:drag-move",
           clientX: ev.clientX,
@@ -234,30 +237,21 @@
       true
     );
 
-    const finishDrag = (ev) => {
-      if (!isDragging) return;
+    const finishDrag = () => {
+      if (!isDragging && !expandToggleEligible) return;
+      const wasDragging = isDragging;
       const moved = dragMoved;
+      const shouldToggle = expandToggleEligible && !moved;
+
       isDragging = false;
-      dragPointerId = null;
+      expandToggleEligible = false;
       dragMoved = false;
-      if (moved) {
-        post({
-          type: "plugin:drag-end",
-          clientX: ev.clientX,
-          clientY: ev.clientY,
-          screenX: ev.screenX,
-          screenY: ev.screenY,
-        });
-      } else if (context?.expandOnClick) {
-        post({ type: "plugin:ui-expand", expanded: !context.expanded });
-      } else {
-        post({
-          type: "plugin:drag-end",
-          clientX: ev.clientX,
-          clientY: ev.clientY,
-          screenX: ev.screenX,
-          screenY: ev.screenY,
-        });
+
+      if (wasDragging) {
+        post({ type: "plugin:drag-end", moved });
+      }
+      if (shouldToggle) {
+        post({ type: "plugin:ui-expand", expanded: !context?.expanded });
       }
     };
     window.addEventListener("pointerup", finishDrag, true);
@@ -308,10 +302,7 @@
   });
 
   window.addEventListener("error", (ev) => {
-    post({
-      type: "plugin:error",
-      message: ev?.message || "脚本运行错误",
-    });
+    post({ type: "plugin:error", message: ev?.message || "脚本运行错误" });
   });
 
   window.addEventListener("unhandledrejection", (ev) => {
