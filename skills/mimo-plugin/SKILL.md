@@ -90,8 +90,10 @@ description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打�
 | `entry` | 否 | string | 入口 HTML 相对路径，缺省 `index.html` |
 | `size` | 否 | `{ width, height }` | 收起/默认尺寸。胶囊推荐 `{ "width": "auto", "height": "auto" }`；悬浮球推荐 `64–68` 正方形；悬浮窗默认 `320×200` |
 | `expanded_size` | 否 | `{ width, height }` | 可选。配置后插件支持在胶囊/悬浮球与完整悬浮窗之间平滑展开切换（推荐 `340–520` × `180–340`） |
-| `expand_on_click` | 否 | boolean | 设为 `true` 时（推荐悬浮球使用），点一下直接展开、再点一下直接收起，拖动则移动位置 |
-| `default_position` | 否 | `{ anchor, offsetX, offsetY }` | 初始摆放锚点：`bottom-right`（默认）、`bottom-left`、`top-right`、`top-left` |
+| `collapsed_size` | 否 | `{ width, height }` | 可选。窗口模式收起后的尺寸（如预算卡片收成 `68×68` 小圆环） |
+| `expand_on_click` | 否 | boolean | 设为 `true` 时（推荐悬浮球使用），点一下直接展开、再点一下直接收起 |
+| `collapse_anchor` | 否 | `restore` \| `pointer` \| `corner` | 收起后落点：`restore`（默认，回到展开前的位置）、`pointer`（中心停在鼠标处）、`corner`（右下角与展开面板重合） |
+| `default_position` | 否 | `{ anchor, offsetX, offsetY }` | 初始摆放锚点：`bottom-right`（默认）、`bottom-left`、`top-right`、`top-left`、`kpi-right`（贴住顶部指标卡右侧并垂直居中） |
 | `refresh_interval` | 否 | number | 刷新间隔提示（秒），默认 `15` |
 | `permissions` | 否 | string[] | 权限白名单，见下表 |
 
@@ -119,11 +121,11 @@ description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打�
    - 配置 `expanded_size` 后，点击胶囊内的展开按钮调用 `MimoPlugin.ui.toggle()` 平滑展开/收起
 2. **`orb`（悬浮球）**
    - 推荐 `size: { width: 66, height: 66 }` + `expand_on_click: true`
-   - 无需额外拖拽手柄：宿主已支持**直接按住悬浮球任意位置拖动**，轻点一下展开为悬浮窗，再点收起回到悬浮球原位
+   - 无需自己实现拖动：鼠标移到组件上时宿主会浮出一条控制条，按住左侧圆点手柄即可拖动；轻点展开为悬浮窗，再点收起回到原位
    - 建议首帧立即渲染静态 SVG 环骨架，避免加载瞬间闪烁
 3. **`window`（悬浮窗）**
    - 推荐 `size: { width: 288–420, height: 180–280 }`
-   - 将顶部标题栏加上 `data-drag-handle`（`cursor: grab`），同时保证主体简洁克制、无多余滚动条
+   - 保证主体简洁克制、无多余滚动条；拖动交给宿主控制条，不要自己实现整卡拖动
 
 ---
 
@@ -167,7 +169,10 @@ const sess = await MimoPlugin.getSession(sessionId);
 // E. 官方周配额（未登录时 ok=false，需做好降级）
 const quota = await MimoPlugin.getQuota();
 
-// F. 立刻刷新底层数据
+// F. 实时生成速度摘要（当前活跃项目均值 + 今日基线）
+const speed = await MimoPlugin.getLiveSpeed();
+
+// G. 立刻刷新底层数据
 await MimoPlugin.refresh();
 ```
 
@@ -210,7 +215,7 @@ MimoPlugin.utils.formatMs(1450);             // "1.5s"
 - [ ] `manifest.json` 中 `name` 仅含小写字母、数字、`-`、`_`，且已填写 `description`
 - [ ] 本地相对资源使用 `./style.css`、`./main.js` 等相对路径
 - [ ] `<body>` 保持透明背景，深浅主题下文字对比度清晰，数字启用 `tabular-nums`
-- [ ] 胶囊主容器使用 `width: max-content`，可拖拽区域标注 `data-drag-handle`
+- [ ] 胶囊主容器使用 `width: max-content`；**不要自己实现整卡拖动**（拖动由宿主控制条手柄接管，避免误触）
 - [ ] 使用 `MimoPlugin.ui.notify()` 代替 `alert()` / `confirm()`
 
 ---
@@ -243,9 +248,9 @@ MimoPlugin.utils.formatMs(1450);             // "1.5s"
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; color: var(--text); font-family: var(--font); overflow: hidden; }
-    .orb { width: 100%; height: 100%; display: grid; place-items: center; font-weight: 800; font-size: 16px; cursor: grab; user-select: none; font-variant-numeric: tabular-nums; }
+    .orb { width: 100%; height: 100%; display: grid; place-items: center; font-weight: 800; font-size: 16px; cursor: pointer; user-select: none; font-variant-numeric: tabular-nums; }
     .panel { height: 100%; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; }
-    .head { display: flex; justify-content: space-between; align-items: center; cursor: grab; }
+    .head { display: flex; justify-content: space-between; align-items: center; }
     button { border: 0; background: var(--surface-2); color: var(--text-2); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
   </style>
 </head>
@@ -259,10 +264,10 @@ MimoPlugin.utils.formatMs(1450);             // "1.5s"
     function render() {
       const tps = data?.totals?.tps ? Number(data.totals.tps).toFixed(0) + " tok/s" : "—";
       if (!expanded) {
-        root.innerHTML = `<div class="orb" data-drag-handle>${tps}</div>`;
+        root.innerHTML = `<div class="orb">${tps}</div>`;
       } else {
         root.innerHTML = `<div class="panel">
-          <div class="head" data-drag-handle><strong>速度速览</strong><button id="c">收起</button></div>
+          <div class="head"><strong>速度速览</strong><button id="c">收起</button></div>
           <div style="font-size:22px;font-weight:800;color:var(--accent)">${tps}</div>
         </div>`;
         document.getElementById("c").onclick = () => MimoPlugin.ui.collapse();
