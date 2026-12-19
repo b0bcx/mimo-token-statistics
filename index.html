@@ -280,8 +280,9 @@
                 <th>会话</th>
                 <th class="proj-col">项目</th>
                 <th class="num">轮次</th>
-                <th class="num hit-col">命中率</th>
                 <th class="num tok-col">消耗</th>
+                <th class="num tps-col">速度</th>
+                <th class="num hit-col">命中率</th>
                 <th class="num cost-col">预估费用</th>
                 <th class="bar-col">占比</th>
                 <th class="num last-col">最近</th>
@@ -340,7 +341,6 @@
     <div class="modal-head">
       <div class="modal-head-text">
         <div class="modal-title" id="settings-title">设置</div>
-        <div class="modal-sub">悬浮插件平台 · 模型价格与谷时 · 偏好与安全</div>
       </div>
       <button class="btn icon" id="settings-close" aria-label="关闭">×</button>
     </div>
@@ -429,7 +429,7 @@
 
       <!-- Tab 2: 重构后的高级模型价格配置 -->
       <div class="set-pane" id="set-pane-pricing" data-set-pane="pricing" hidden>
-        <div class="set-card" id="price-card" style="padding:14px 16px 16px">
+        <div id="price-card">
           <div class="price-summary-bar">
             <div class="price-summary-left">
               <span class="price-sum-item">已配价 <strong id="price-stat-count">0</strong> 条</span>
@@ -471,7 +471,7 @@
                 <span class="price-sub-cnt" id="price-cnt-entries">0</span>
               </button>
               <button type="button" class="price-sub-btn" data-price-view="profiles" role="tab" aria-selected="false">
-                <span>🌙 谷时折扣规则</span>
+                <span>谷时折扣规则</span>
               </button>
             </div>
 
@@ -656,6 +656,11 @@
           <li><strong>预估生成速度（tok/s）</strong> = (output + reasoning) ÷ 解码耗时（已剔除首 token 等待与预填充）；首字延迟 = 请求发出到首个流式片段落库。两者都取<strong>逐请求中位数</strong>，只统计有完整时间戳、总耗时 5 分钟内的请求，并剔除低于 5 tok/s 的样本（多为休眠、断流，不是真的在生成），所以采样数会小于请求数。</li>
           <li>速度类指标是<strong>客户端观测值，绝对值有偏差、偏乐观</strong>：解码窗口内仍含每段数据的下行与本地处理，且已排除首字等待和预填充，因此不能与厂商宣传值直接对比；同时<strong>在同一台机器、同一采集方式下做模型 / 项目之间的横向比较是可靠的</strong>。峰值与瞬时速度无法得到（数据库没有逐 chunk 时间戳）。</li>
         </ul>
+        </div>
+
+        <!-- 项目地址 -->
+        <div class="set-about">
+          <a href="https://github.com/b0bcx/mimo-token-statistics" target="_blank" rel="noopener noreferrer">github.com/b0bcx/mimo-token-statistics</a>
         </div>
       </div>
     </div>

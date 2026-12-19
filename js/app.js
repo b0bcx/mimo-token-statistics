@@ -1679,8 +1679,9 @@
           </td>
           <td class="proj-col" title="${escapeHtml(s.directory || "")}">${escapeHtml(s.project_name || "—")}</td>
           <td class="num">${exact(s.turns)}</td>
-          <td class="num hit-col">${s.cache_hit ?? 0}%</td>
           <td class="num tok-col" style="color:var(--text);font-weight:600">${s.fmt}</td>
+          <td class="num tps-col">${escapeHtml(formatTps(s.tps))}</td>
+          <td class="num hit-col">${s.cache_hit ?? 0}%</td>
           <td class="num cost-col cost-cell">${escapeHtml(costLabel(s))}</td>
           <td class="bar-col">
             <div class="share-cell">
@@ -2173,8 +2174,7 @@
     return `
       <div class="price-profile${collapsed ? " collapsed" : ""}" data-pi="${pi}" data-pid="${escapeHtml(p.id)}">
         <div class="pp-head">
-          <button type="button" class="pp-toggle" aria-expanded="${collapsed ? "false" : "true"}" aria-label="展开/收起该字典" title="展开 / 收起">›</button>
-          <span class="pp-moon" aria-hidden="true">🌙</span>
+          <button type="button" class="pp-toggle" aria-expanded="${collapsed ? "false" : "true"}" aria-label="展开/收起该字典" title="展开 / 收起"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>
           <input class="price-input pp-name" value="${escapeHtml(p.name || "")}" placeholder="规则名，如 DeepSeek 谷时" aria-label="字典名" />
           <span class="pp-badge">${rules.length} 个时段</span>
           <button type="button" class="pp-del" title="删除该规则">删除</button>
@@ -2780,7 +2780,7 @@
         const st = p.state || {};
         const enabled = !p.error && st.enabled !== false;
         const icSvg = PLUG_EX_ICONS[p.id] || PLUG_DEFAULT_SVG;
-        const metaParts = [modeLabel(p), `v${p.version || "1.0.0"}`];
+        const metaParts = [`v${p.version || "1.0.0"}`];
         if (p.error) metaParts.push("解析异常");
         const pipBtn =
           enabled && CAN_DOC_PIP
