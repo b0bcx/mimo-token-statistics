@@ -1083,6 +1083,13 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   font-weight: 600;
   flex-shrink: 0;
 }
+/* 次均等次要数字：小一号灰字，别和主价格抢视线 */
+.cost-avg {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  letter-spacing: 0;
+}
 
 /* ── Mid grids ───────────────────────────────────────────── */
 .top-grid {
@@ -1710,15 +1717,6 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 .dk .v.v-sm {
   font-size: 14px;
   font-weight: 650;
-}
-.dk .dk-sub {
-  margin-top: 3px;
-  font-size: 11px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .dk .v.v-io {
   white-space: normal;

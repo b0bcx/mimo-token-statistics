@@ -223,10 +223,10 @@
     return money(cost / turns);
   }
 
-  // 「预估费用 ¥14.39 · 次均 ¥0.12」的统一写法
+  // 「预估费用 ¥14.39 · 次均 ¥0.12」的统一写法：次均用小号灰字，不跟主价格抢视线
   function costWithAvg(obj) {
     const avg = avgCost(obj);
-    return escapeHtml(costText(obj)) + (avg ? ` · 次均 ${avg}` : "");
+    return escapeHtml(costText(obj)) + (avg ? ` <span class="cost-avg">· 次均 ${avg}</span>` : "");
   }
 
   // 速度/首字是逐请求中位数，跨时段/跨天合并时按采样数加权，得到整体近似值
@@ -1473,7 +1473,7 @@
           <button type="button" class="rank-detail-close" data-collapse="1" aria-label="收起">×</button>
         </div>
         <div class="rank-detail-grid">
-          <div class="mini-row"><span class="n">费用 / 次均</span><span class="v">${escapeHtml(costLabel(p))}${p.priced_n && p.turns ? ` · ${money((p.cost || 0) / p.turns)}` : ""}</span></div>
+          <div class="mini-row"><span class="n">费用 / 次均</span><span class="v">${escapeHtml(costText(p))}${avgCost(p) ? ` <span class="cost-avg">· ${avgCost(p)}</span>` : ""}</span></div>
           <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(p.tps)}${p.speed_n ? ` · ${exact(p.speed_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(p.ttft_ms)}</span></div>
           <div class="mini-row"><span class="n">命中率</span><span class="v">${p.cache_hit}%</span></div>
@@ -1756,9 +1756,9 @@
         const perTurnCost = avgCost(t);
         kpis.innerHTML = `
           <div class="dk"><div class="l">消耗</div><div class="v">${t.fmt}</div></div>
-          <div class="dk"><div class="l">预估费用</div><div class="v v-sm">${escapeHtml(costText(t))}</div>${
-            perTurnCost ? `<div class="dk-sub">次均 ${perTurnCost}</div>` : ""
-          }</div>
+          <div class="dk"><div class="l">费用 / 次均</div><div class="v v-sm">${escapeHtml(costText(t))}${
+            perTurnCost ? ` <span class="cost-avg">· ${perTurnCost}</span>` : ""
+          }</div></div>
           <div class="dk"><div class="l">请求 / 次均</div><div class="v v-sm">${exact(nTurns)} 次/${avgFmt}</div></div>
           <div class="dk dk-speed"><div class="l">速度 / 首字</div><div class="v v-sm">${formatTps(t.tps)} · ${formatMs(t.ttft_ms)}</div></div>
           <div class="dk dk-io-desktop"><div class="l">入 / 出 / 缓存</div>
