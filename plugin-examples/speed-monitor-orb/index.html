@@ -258,12 +258,11 @@
         render();
       }
     });
-    function render() {
+    function render(force = false) {
       // 数据没变就不重建 DOM：轮询刷新时不再打断 hover 和展开面板
       const sig = (expanded ? "1|" : "0|") + JSON.stringify(data);
-      if (sig === lastSig) return;
-      // 鼠标停在面板上时先不重绘，免得 hover 状态被刷新冲掉
-      if (document.body.matches(":hover")) {
+      if (!force && sig === lastSig) return;
+      if (!force && document.body.matches(":hover")) {
         pendingRender = true;
         return;
       }

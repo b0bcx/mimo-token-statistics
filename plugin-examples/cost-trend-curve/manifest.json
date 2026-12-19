@@ -29,5 +29,5 @@
     "storage:read",
     "storage:write"
   ],
-  "collapse_anchor": "pointer"
+  "collapse_anchor": "restore"
 }

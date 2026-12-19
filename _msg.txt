@@ -1,0 +1,10 @@
+feat: one collapse rule for every plugin and a proper first-run layout
+
+- collapse always returns to the spot the float had before it expanded, even
+  when the expanded panel was dragged; restore is now the default anchor
+- first-run placement: speed orb centred beside the KPI cards (top right),
+  budget card bottom left with 今日成本 above it, 价格雷达 and 消费趋势 stacked
+  bottom right — nothing overlaps and the middle of the page stays clear
+- a capsule whose content grows is pulled back inside the viewport instead of
+  hanging off the right edge
+- bump to 1.3.8

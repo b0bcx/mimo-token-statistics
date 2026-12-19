@@ -465,19 +465,22 @@
             //   pointer —— 组件中心停在鼠标中心（速度球这类）
             //   corner  —— 小矩形右下角与展开时的大矩形右下角重合（趋势胶囊这类）
             //   restore —— 回到展开前的位置（预算卡片这类）
-            const mode = rec.manifest.collapse_anchor || "pointer";
+            const mode = rec.manifest.collapse_anchor || "restore";
             let targetPos;
-            if (mode === "corner" && rec.expandedBox) {
+            if (mode === "restore") {
+              // 规范：展开前在哪，收起就回到哪（展开后拖过也一样）
+              targetPos = Number.isFinite(rx) && Number.isFinite(ry)
+                ? clampPos(rx, ry, w, h, getViewportMetrics().minTop)
+                : clampPos(collapsedTarget.x, collapsedTarget.y, w, h, getViewportMetrics().minTop);
+            } else if (mode === "corner" && rec.expandedBox) {
               const eb = rec.expandedBox;
               targetPos = clampPos(eb.left + eb.width - w, eb.top + eb.height - h, w, h, getViewportMetrics().minTop);
-            } else if (mode !== "restore" && anchor) {
+            } else if (anchor) {
               targetPos = clampPos(anchor.x - w / 2, anchor.y - h / 2, w, h, getViewportMetrics().minTop);
-            } else if (!rec.expandedDragged && Number.isFinite(rx) && Number.isFinite(ry)) {
-              targetPos = clampPos(rx, ry, w, h, getViewportMetrics().minTop);
             } else {
               targetPos = clampPos(collapsedTarget.x, collapsedTarget.y, w, h, getViewportMetrics().minTop);
             }
-            applyPosition(rec, targetPos.x, targetPos.y, !!anchor && mode !== "restore");
+            applyPosition(rec, targetPos.x, targetPos.y, mode === "restore" || !!anchor);
             return { w, h };
           };
           const { w, h } = place();
@@ -1227,6 +1230,12 @@
             const wasRight = rec.pos.x + prevW / 2 > vw / 2;
             const nextX = wasRight ? rec.pos.x + (prevW - w) : rec.pos.x;
             applyPosition(rec, nextX, rec.pos.y, false);
+          }
+          // 宽度随数字变长时可能把右侧挤出视口：只修越界，不挪合法位置
+          if (rec.pos) {
+            const { vw } = getViewportMetrics();
+            const over = rec.pos.x + w - (vw - 14);
+            if (over > 0) applyPosition(rec, rec.pos.x - over, rec.pos.y, false);
           }
         }
         break;

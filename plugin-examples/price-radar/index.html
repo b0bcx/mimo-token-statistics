@@ -166,15 +166,16 @@
         }
       });
 
-      function render() {
+      function render(force = false) {
         const sig = (expanded ? "1|" : "0|") + JSON.stringify(overview?.by_model || null);
-        if (sig === lastSig) return;
-        // 鼠标停在面板上时先不重绘，避免 hover 状态被刷新冲掉
-        if (document.body.matches(":hover")) {
+        if (!force && sig === lastSig) return;
+        if (!force && document.body.matches(":hover")) {
           pendingRender = true;
           return;
         }
         lastSig = sig;
+        // 鼠标停在面板上时先不重绘，避免 hover 状态被刷新冲掉
+
         if (expanded) renderWin();
         else renderPill();
       }

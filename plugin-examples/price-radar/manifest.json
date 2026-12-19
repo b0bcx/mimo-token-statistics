@@ -22,7 +22,7 @@
     "offsetX": 18,
     "offsetY": 20
   },
-  "collapse_anchor": "pointer",
+  "collapse_anchor": "restore",
   "refresh_interval": 120,
   "permissions": [
     "stats:read",

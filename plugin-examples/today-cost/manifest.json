@@ -18,11 +18,11 @@
   },
   "expand_on_click": true,
   "default_position": {
-    "anchor": "bottom-right",
+    "anchor": "bottom-left",
     "offsetX": 18,
     "offsetY": 20
   },
-  "collapse_anchor": "pointer",
+  "collapse_anchor": "restore",
   "refresh_interval": 60,
   "permissions": [
     "stats:read",
