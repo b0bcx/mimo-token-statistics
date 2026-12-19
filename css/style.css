@@ -162,7 +162,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0;
-  color: var(--text-2);
+  color: var(--text-3);
   user-select: none;
   pointer-events: none;
 }
