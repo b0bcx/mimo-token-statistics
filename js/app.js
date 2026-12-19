@@ -150,7 +150,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.1.2"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.2.0"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");
@@ -247,6 +247,7 @@
       "content",
       state.theme === "light" ? "#f3f5f8" : "#0b1017"
     );
+    window.MimoPluginHost?.broadcastTheme();
   }
 
   function toggleTheme() {
@@ -453,6 +454,8 @@
         second: "2-digit",
       });
     }
+
+    window.MimoPluginHost?.broadcastData(data);
   }
 
   function renderKPI(data) {
@@ -1880,6 +1883,30 @@
     dirty: false, // 用户是否已在编辑区改过东西：改过就不再拿服务端数据覆盖 DOM
   };
 
+  const CURRENCY_SYMBOLS = { CNY: "¥", RMB: "¥", USD: "$", EUR: "€", JPY: "JP¥", HKD: "HK$" };
+  let priceView = "entries";
+  let priceSearchQuery = "";
+
+  function priceCurrencySymbol() {
+    const code = ($("#price-currency")?.value || priceState.currency || "CNY").toUpperCase();
+    return CURRENCY_SYMBOLS[code] || priceState.symbol || "¥";
+  }
+
+  function syncPriceCurrencySymbols() {
+    const sym = priceCurrencySymbol();
+    $$("#price-tbody .pi-sym").forEach((el) => {
+      el.textContent = sym;
+    });
+  }
+
+  function discountBadgeText(rawMult) {
+    const m = normMultiplier(rawMult);
+    if (!m || m >= 1) return "原价";
+    const zhe = Math.round(m * 100) / 10;
+    const save = Math.round((1 - m) * 100);
+    return `${zhe}折 · 省${save}%`;
+  }
+
   function providerLabel(p) {
     const raw = String(p || "");
     return PROVIDER_LABELS[raw.toLowerCase()] || (raw ? `${raw}（未识别渠道）` : PROVIDER_LABELS[""]);
@@ -1932,6 +1959,7 @@
   function priceRowHtml(e, idx) {
     // 0 一律渲染成空（占位符提示 0）：预填 "0" 会让光标停在 0 前面，用户一敲就变成 10、120
     const num = (x) => (Number(x) ? String(x) : "");
+    const sym = priceCurrencySymbol();
     const provSel = String(e.provider ?? "");
     const provCustom = provSel !== "" && !knownProviders().some((p) => p.toLowerCase() === provSel.toLowerCase());
     const modelCustom = !!e.model && !knownModels().includes(e.model);
@@ -1943,33 +1971,57 @@
       )
     );
     return `
-      <tr data-idx="${idx}">
+      <tr data-idx="${idx}" data-search="${escapeHtml(`${e.model || ""} ${provSel || ""}`.toLowerCase())}">
         <td>
           <div class="price-cell">
-            ${optionsHtml(
-              "price-prov-sel",
-              knownProviders(),
-              provCustom ? CUSTOM_OPT : provSel,
-              (p) => {
-                const n = providerTurns(p);
-                return n ? `${providerLabel(p)} · ${formatTok(n)} 次` : providerLabel(p);
-              },
-              "全部渠道（通用）"
-            )}
-            <input class="price-input price-prov" value="${escapeHtml(provCustom ? provSel : "")}" placeholder="渠道 ID" aria-label="渠道 ID" ${provCustom ? "" : "hidden"} />
+            <div class="price-model-row">
+              ${optionsHtml("price-model-sel", knownModels(), modelCustom ? CUSTOM_OPT : e.model || "", (m) => m, "选择模型")}
+              <input class="price-input price-model" value="${escapeHtml(modelCustom ? e.model : "")}" placeholder="模型 ID" aria-label="模型 ID" ${modelCustom ? "" : "hidden"} />
+            </div>
+            <div class="price-prov-row">
+              <span class="price-prov-lbl">渠道</span>
+              ${optionsHtml(
+                "price-prov-sel",
+                knownProviders(),
+                provCustom ? CUSTOM_OPT : provSel,
+                (p) => {
+                  const n = providerTurns(p);
+                  const short = p || "全部渠道";
+                  return n ? `${short} · ${formatTok(n)}` : short;
+                },
+                "全部渠道（通用）"
+              )}
+              <input class="price-input price-prov" value="${escapeHtml(provCustom ? provSel : "")}" placeholder="自定义渠道 ID" aria-label="渠道 ID" ${provCustom ? "" : "hidden"} />
+            </div>
           </div>
         </td>
         <td>
-          <div class="price-cell">
-            ${optionsHtml("price-model-sel", knownModels(), modelCustom ? CUSTOM_OPT : e.model || "", (m) => m, "选择模型")}
-            <input class="price-input price-model" value="${escapeHtml(modelCustom ? e.model : "")}" placeholder="模型 ID" aria-label="模型 ID" ${modelCustom ? "" : "hidden"} />
+          <div class="price-num-box tone-in">
+            <span class="pi-sym">${escapeHtml(sym)}</span>
+            <input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入单价" />
           </div>
         </td>
-        <td><input class="price-input price-num price-cr" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_read))}" placeholder="0" aria-label="输入（命中缓存）单价" /></td>
-        <td><input class="price-input price-num price-in" type="text" inputmode="decimal" value="${escapeHtml(num(e.input))}" placeholder="0" aria-label="输入（未命中缓存）单价" /></td>
-        <td><input class="price-input price-num price-out" type="text" inputmode="decimal" value="${escapeHtml(num(e.output))}" placeholder="0" aria-label="输出单价" /></td>
-        <td><input class="price-input price-num price-cw" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_write))}" placeholder="0" aria-label="缓存写入单价" /></td>
-        <td><select class="price-input price-offpeak">${offOpts.join("")}</select></td>
+        <td>
+          <div class="price-num-box tone-cr">
+            <span class="pi-sym">${escapeHtml(sym)}</span>
+            <input class="price-input price-num price-cr" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_read))}" placeholder="0" aria-label="输入（命中缓存）单价" />
+          </div>
+        </td>
+        <td>
+          <div class="price-num-box tone-out">
+            <span class="pi-sym">${escapeHtml(sym)}</span>
+            <input class="price-input price-num price-out" type="text" inputmode="decimal" value="${escapeHtml(num(e.output))}" placeholder="0" aria-label="输出单价" />
+          </div>
+        </td>
+        <td>
+          <div class="price-num-box tone-cw">
+            <span class="pi-sym">${escapeHtml(sym)}</span>
+            <input class="price-input price-num price-cw" type="text" inputmode="decimal" value="${escapeHtml(num(e.cache_write))}" placeholder="0" aria-label="缓存写入单价" />
+          </div>
+        </td>
+        <td>
+          <select class="price-input price-offpeak${offPeak ? " is-active" : ""}">${offOpts.join("")}</select>
+        </td>
         <td><button type="button" class="price-del" aria-label="删除该行" title="删除">×</button></td>
       </tr>`;
   }
@@ -1981,36 +2033,38 @@
       <div class="pp-rule" data-ri="${ri}">
         <select class="price-input pp-days">${opt("all", "每天")}${opt("weekday", "工作日")}${opt("weekend", "周末")}</select>
         <input class="price-input pp-time pp-start" value="${escapeHtml(r.start || "")}" placeholder="00:30" aria-label="开始时间" />
-        <span class="pp-dash">–</span>
+        <span class="pp-dash">→</span>
         <input class="price-input pp-time pp-end" value="${escapeHtml(r.end || "")}" placeholder="08:30" aria-label="结束时间" />
         <span class="pp-dash">×</span>
         <input class="price-input pp-mult" value="${escapeHtml(r.multiplier ?? "")}" placeholder="0.5" aria-label="折扣系数" />
-        <button type="button" class="pp-del-rule" title="删除该时段">×</button>
+        <span class="pp-save-tag">${escapeHtml(discountBadgeText(r.multiplier))}</span>
+        <button type="button" class="pp-del-rule" title="删除该时段" aria-label="删除该时段">×</button>
       </div>`;
   }
 
   function ruleRowSummary(r) {
     const day = { all: "每天", weekday: "工作日", weekend: "周末" }[r.days] || "每天";
-    return `${day} ${r.start || "--"}–${r.end || "--"} ×${r.multiplier ?? "—"}`;
+    return `${day} ${r.start || "--"}–${r.end || "--"}（${discountBadgeText(r.multiplier)}）`;
   }
 
   function profileHtml(p, pi) {
     const collapsed = !!p.collapsed;
-    const summary = (p.rules || []).length
-      ? (p.rules || []).map(ruleRowSummary).join("，")
-      : "无时段";
+    const rules = p.rules || [];
+    const summary = rules.length ? rules.map(ruleRowSummary).join("，") : "无时段";
     return `
       <div class="price-profile${collapsed ? " collapsed" : ""}" data-pi="${pi}" data-pid="${escapeHtml(p.id)}">
         <div class="pp-head">
           <button type="button" class="pp-toggle" aria-expanded="${collapsed ? "false" : "true"}" aria-label="展开/收起该字典" title="展开 / 收起">›</button>
-          <input class="price-input pp-name" value="${escapeHtml(p.name || "")}" placeholder="字典名，如 夜间谷时" aria-label="字典名" />
-          <button type="button" class="pp-del" title="删除该字典">删除字典</button>
+          <span class="pp-moon" aria-hidden="true">🌙</span>
+          <input class="price-input pp-name" value="${escapeHtml(p.name || "")}" placeholder="规则名，如 DeepSeek 谷时" aria-label="字典名" />
+          <span class="pp-badge">${rules.length} 个时段</span>
+          <button type="button" class="pp-del" title="删除该规则">删除</button>
         </div>
         <div class="pp-summary" title="${escapeHtml(summary)}">${escapeHtml(summary)}</div>
         <div class="pp-body">
-          <div class="pp-rules">${(p.rules || []).map(ruleRowHtml).join("")}</div>
-          <button type="button" class="pp-add-rule">+ 时段</button>
-          <p class="pp-hint">时段可写 <code>0030</code> 或 <code>00:30</code>；折扣 <code>0.5</code> 或 <code>5</code> 都表示五折；<code>00:00–24:00</code> 为全天</p>
+          <div class="pp-rules">${rules.map(ruleRowHtml).join("")}</div>
+          <button type="button" class="pp-add-rule">+ 添加时段</button>
+          <p class="pp-hint">时段支持 <code>0030</code> 或 <code>00:30</code>；折扣填 <code>0.5</code> 或 <code>5</code> 均表示五折；<code>00:00–24:00</code> 为全天</p>
         </div>
       </div>`;
   }
@@ -2020,8 +2074,9 @@
     if (!box) return;
     box.innerHTML = priceState.profiles.length
       ? priceState.profiles.map(profileHtml).join("")
-      : `<p class="price-hint">还没谷时字典。需要夜间/周末折扣时点「添加谷时字典」，再在价目行的「谷时」列选用。</p>`;
+      : `<div class="price-empty">还没有谷时折扣规则。点击右上角「+ 新建谷时规则」或到「模型价目 → 一键预设」添加官方谷时方案。</div>`;
     bindProfileInputs(box);
+    renderPriceOverview();
   }
 
   // 时段/折扣都是「默认值 + 整段重填」的短字段，聚焦全选比让光标停在默认值前面更好用；
@@ -2040,11 +2095,93 @@
     });
     box.querySelectorAll(".pp-mult").forEach((inp) => {
       inp.addEventListener("focus", () => inp.select());
+      const syncTag = () => {
+        const tag = inp.closest(".pp-rule")?.querySelector(".pp-save-tag");
+        if (tag) tag.textContent = discountBadgeText(inp.value);
+      };
       inp.addEventListener("input", (ev) => {
         if (!ev.isComposing) sanitizeNum(inp);
+        syncTag();
       });
-      inp.addEventListener("compositionend", () => sanitizeNum(inp));
+      inp.addEventListener("compositionend", () => {
+        sanitizeNum(inp);
+        syncTag();
+      });
     });
+  }
+
+  function applyPriceSearch() {
+    const q = (priceSearchQuery || "").trim().toLowerCase();
+    const rows = $$("#price-tbody tr");
+    rows.forEach((tr) => {
+      if (!q) {
+        tr.classList.remove("row-hidden");
+        return;
+      }
+      const hay = [
+        tr.dataset.search || "",
+        tr.querySelector(".price-model")?.value || "",
+        tr.querySelector(".price-prov")?.value || "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      tr.classList.toggle("row-hidden", !hay.includes(q));
+    });
+  }
+
+  function renderPriceOverview() {
+    const nEntries = priceState.entries.length;
+    const nProfiles = priceState.profiles.length;
+    const cntE = $("#price-cnt-entries");
+    const cntP = $("#price-cnt-profiles");
+    if (cntE) cntE.textContent = String(nEntries);
+    if (cntP) cntP.textContent = String(nProfiles);
+
+    const statCnt = $("#price-stat-count");
+    if (statCnt) statCnt.innerHTML = `${nEntries} <span style="font-size:11px;font-weight:500;color:var(--text-3)">条</span>`;
+
+    // 估算本机请求覆盖率
+    const avail = priceState.available || [];
+    const totalTurns = avail.reduce((a, x) => a + (x.turns || 0), 0);
+    const unpricedTurns = (priceState.unpriced || []).reduce((a, x) => a + (x.turns || 0), 0);
+    const cov = totalTurns > 0 ? Math.max(0, Math.round(((totalTurns - unpricedTurns) / totalTurns) * 100)) : (nEntries ? 100 : 0);
+    const statCov = $("#price-stat-cov");
+    if (statCov) statCov.textContent = totalTurns ? `覆盖本机约 ${cov}% 请求` : "每 100 万 tokens 计价";
+
+    const unpricedBtn = $("#price-add-unpriced");
+    if (unpricedBtn) {
+      const un = priceState.unpriced.length;
+      if (un > 0) {
+        unpricedBtn.className = "price-cov-pill warn";
+        unpricedBtn.textContent = `⚠ ${un} 个模型未配价 · 一键补齐`;
+        unpricedBtn.disabled = false;
+      } else if (avail.length > 0) {
+        unpricedBtn.className = "price-cov-pill ok";
+        unpricedBtn.textContent = "✓ 本机模型均已配价";
+        unpricedBtn.disabled = true;
+      } else {
+        unpricedBtn.className = "price-cov-pill";
+        unpricedBtn.textContent = nEntries ? "✓ 暂无遗漏模型" : "点「一键预设」快速起步";
+        unpricedBtn.disabled = true;
+      }
+    }
+  }
+
+  function setPriceView(view) {
+    priceView = view === "profiles" ? "profiles" : "entries";
+    $$(".price-sub-btn").forEach((b) => {
+      const on = b.dataset.priceView === priceView;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const vE = $("#price-view-entries");
+    const vP = $("#price-view-profiles");
+    const aE = $("#price-actions-entries");
+    const aP = $("#price-actions-profiles");
+    if (vE) vE.hidden = priceView !== "entries";
+    if (vP) vP.hidden = priceView !== "profiles";
+    if (aE) aE.hidden = priceView !== "entries";
+    if (aP) aP.hidden = priceView !== "profiles";
   }
 
   function renderPriceRows() {
@@ -2054,6 +2191,8 @@
     tbody.innerHTML = priceState.entries.map(priceRowHtml).join("");
     if (empty) empty.hidden = priceState.entries.length > 0;
     bindPriceRowEvents(tbody);
+    applyPriceSearch();
+    renderPriceOverview();
   }
 
   function bindPriceRowEvents(tbody) {
@@ -2063,10 +2202,11 @@
         priceState.entries = collectEntries();
         priceState.entries.splice(Number(tr?.dataset.idx), 1);
         renderPriceRows();
+        priceState.dirty = true;
+        renderPriceSavedAt(priceState.updatedAt);
       });
     });
     tbody.querySelectorAll("tr").forEach((tr) => {
-      const idx = Number(tr.dataset.idx);
       const provSel = tr.querySelector(".price-prov-sel");
       const provInput = tr.querySelector(".price-prov");
       provSel?.addEventListener("change", () => {
@@ -2084,10 +2224,12 @@
         if (modelInput) {
           modelInput.hidden = !custom;
           if (custom) modelInput.focus();
-          else modelInput.value = provInput ? "" : "";
+          else modelInput.value = "";
         }
-        // 渠道下拉里带用量，模型换了就刷新计数
-        void idx;
+      });
+      const offSel = tr.querySelector(".price-offpeak");
+      offSel?.addEventListener("change", () => {
+        offSel.classList.toggle("is-active", !!offSel.value);
       });
     });
     // 数字框：整格可点，点在哪都能进焦点；再只保留半角数字和一个小数点。
@@ -2305,6 +2447,8 @@
         collapsed: true, // 服务端版本一律先收起，面板更清爽
       }));
       priceState.currency = d.currency || "CNY";
+      priceState.symbol = d.symbol || CURRENCY_SYMBOLS[priceState.currency] || "¥";
+      priceState.updatedAt = d.updated_at || 0;
       priceState.available = d.available || [];
       priceState.unpriced = d.unpriced || [];
       priceState.loaded = true;
@@ -2315,10 +2459,9 @@
         }
         cur.value = d.currency;
       }
-      const hint = $("#price-unpriced-hint");
-      if (hint) hint.textContent = priceState.unpriced.length ? `本机还有 ${priceState.unpriced.length} 个模型未配价` : "";
       // 用户已经开始编辑了：只更新内存里的可用清单，不动正在编辑的行
       if (interrupted) {
+        renderPriceOverview();
         setPriceMsg("已重新拉取到最新价目，但你正在编辑的内容已保留；重开设置可加载服务端版本", "");
         return;
       }
@@ -2336,15 +2479,21 @@
     if (!el) return;
     const n = priceState.entries.length;
     const profs = priceState.profiles.length;
-    if (!ts) {
-      el.textContent = n ? "尚未保存到 prices.json" : "";
-      return;
+    let base = "";
+    if (ts) {
+      const d = new Date(ts);
+      const pad = (x) => String(x).padStart(2, "0");
+      base = `已存 prices.json · ${n} 条价目${profs ? ` / ${profs} 个谷时规则` : ""} · ${pad(d.getMonth() + 1)}-${pad(
+        d.getDate()
+      )} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } else if (n) {
+      base = "尚未保存到 prices.json";
     }
-    const d = new Date(ts);
-    const pad = (x) => String(x).padStart(2, "0");
-    el.textContent = `已存 prices.json · ${n} 条价目${profs ? ` / ${profs} 个字典` : ""} · ${pad(d.getMonth() + 1)}-${pad(
-      d.getDate()
-    )} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (priceState.dirty) {
+      el.innerHTML = `<span class="price-dirty-dot"></span><span>${escapeHtml(base ? "有未保存修改 · " + base : "有未保存修改")}</span>`;
+    } else {
+      el.textContent = base;
+    }
   }
 
   function addPriceRow(entry) {
@@ -2359,7 +2508,9 @@
       cache_write: 0,
       off_peak: "",
     });
+    priceState.dirty = true;
     renderPriceRows();
+    renderPriceSavedAt(priceState.updatedAt);
     setPriceMsg("");
   }
 
@@ -2368,12 +2519,15 @@
     const n = priceState.profiles.length + 1;
     priceState.profiles.push({
       id: `p${Date.now().toString(36)}${n}`,
-      name: `谷时字典 ${n}`,
+      name: `谷时规则 ${n}`,
       collapsed: false, // 新建的直接展开，好马上填时段
       rules: [{ days: "all", start: "00:30", end: "08:30", multiplier: 0.5 }],
     });
+    priceState.dirty = true;
+    setPriceView("profiles");
     renderProfiles();
     renderPriceRows(); // 谷时下拉要能立刻选到新字典
+    renderPriceSavedAt(priceState.updatedAt);
     setPriceMsg("");
   }
 
@@ -2412,6 +2566,224 @@
       setPriceMsg("保存失败：" + err.message, "err");
     } finally {
       if (btn) btn.disabled = false;
+    }
+  }
+
+  // ── plugin hub (Settings → 悬浮插件) ──────────────────────
+  const pluginState = {
+    installed: [],
+    examples: [],
+    skillDoc: null,
+    loading: false,
+    lastFile: null,
+  };
+
+  function setPluginMsg(text, cls = "") {
+    const el = $("#plug-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "plug-msg" + (cls ? " " + cls : "");
+  }
+
+  function modeLabel(p) {
+    const base = { capsule: "悬浮胶囊", orb: "悬浮球", window: "悬浮窗" }[p.mode] || "悬浮窗";
+    return p.expanded_size && p.mode !== "window" ? `${base} · 可展开` : base;
+  }
+
+  function updatePluginIndicators() {
+    const activeCount = pluginState.installed.filter((p) => !p.error && p.state?.enabled !== false).length;
+    const badge = $("#tab-plugin-count");
+    if (badge) {
+      badge.textContent = String(activeCount);
+      badge.hidden = activeCount <= 0;
+    }
+    $("#btn-settings")?.classList.toggle("has-plugins", activeCount > 0);
+  }
+
+  function renderPluginInstalled() {
+    const box = $("#plug-installed-list");
+    const cnt = $("#plug-installed-count");
+    if (cnt) cnt.textContent = String(pluginState.installed.length);
+    updatePluginIndicators();
+    if (!box) return;
+
+    if (!pluginState.installed.length) {
+      box.innerHTML = `<div class="plug-empty">还没有安装悬浮插件。拖入一个 <code>.zip</code> 插件包，或点击下方示例插件「一键安装」体验。</div>`;
+      return;
+    }
+
+    box.innerHTML = pluginState.installed
+      .map((p) => {
+        const st = p.state || {};
+        const enabled = !p.error && st.enabled !== false;
+        const visible = enabled && st.visible !== false;
+        const perms = (p.permissions || [])
+          .map((perm) => `<span class="perm-chip">${escapeHtml(perm)}</span>`)
+          .join("");
+        return `
+          <div class="plug-item${enabled ? "" : " is-disabled"}" data-pid="${escapeHtml(p.id)}">
+            <div class="plug-item-icon">${escapeHtml(p.icon || "🧩")}</div>
+            <div class="plug-item-body">
+              <div class="plug-item-top">
+                <span class="plug-item-name">${escapeHtml(p.display_name || p.id)}</span>
+                <span class="plug-tag mode">${escapeHtml(modeLabel(p))}</span>
+                <span class="plug-tag ver">v${escapeHtml(p.version || "1.0.0")}</span>
+                ${p.error ? `<span class="plug-tag err">异常</span>` : ""}
+              </div>
+              <p class="plug-item-desc" title="${escapeHtml(p.description || "")}">${escapeHtml(p.description || p.id)}</p>
+              ${perms ? `<div class="plug-item-perms">${perms}</div>` : ""}
+            </div>
+            <div class="plug-item-actions">
+              ${
+                enabled
+                  ? `<button type="button" class="plug-icon-btn${visible ? " active" : ""}" data-act="toggle-vis" title="${visible ? "暂时隐藏悬浮组件" : "在界面上显示悬浮组件"}">
+                      ${visible ? "👁" : "👁‍🗨"}
+                    </button>
+                    <button type="button" class="plug-icon-btn" data-act="reset-pos" title="复位悬浮位置">◎</button>`
+                  : ""
+              }
+              <button type="button" class="plug-icon-btn" data-act="view-skill" title="查看插件 SKILL.md">📄</button>
+              <button type="button" class="plug-icon-btn" data-act="export" title="导出 .zip">⬇</button>
+              <button type="button" class="plug-icon-btn danger" data-act="uninstall" title="卸载插件">✕</button>
+              <label class="switch" title="${enabled ? "已启用" : "已停用"}">
+                <input type="checkbox" data-act="toggle-enable" ${enabled ? "checked" : ""} ${p.error ? "disabled" : ""} />
+                <span class="switch-ui" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function renderPluginExamples() {
+    const box = $("#plug-examples-grid");
+    const cnt = $("#plug-examples-count");
+    if (cnt) cnt.textContent = String(pluginState.examples.length);
+    if (!box) return;
+    if (!pluginState.examples.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = pluginState.examples
+      .map(
+        (ex) => `
+      <div class="plug-ex-card" data-ex-id="${escapeHtml(ex.id)}">
+        <div>
+          <div class="plug-ex-head">
+            <div class="plug-ex-icon">${escapeHtml(ex.icon || "🧩")}</div>
+            <div style="min-width:0">
+              <div class="plug-ex-title">${escapeHtml(ex.display_name || ex.id)}</div>
+              <div class="plug-ex-mode">${escapeHtml(modeLabel(ex))}</div>
+            </div>
+          </div>
+          <p class="plug-ex-desc" style="margin-top:7px">${escapeHtml(ex.description || "")}</p>
+        </div>
+        <div class="plug-ex-actions">
+          <button type="button" class="btn ${ex.installed ? "ghost" : "primary"}" data-ex-act="install">
+            ${ex.installed ? "更新 / 重装" : "一键安装"}
+          </button>
+          <button type="button" class="btn ghost" data-ex-act="download" title="下载示例 ZIP">ZIP</button>
+        </div>
+      </div>`
+      )
+      .join("");
+  }
+
+  async function loadPluginsHub(syncStage = false) {
+    if (pluginState.loading) return;
+    pluginState.loading = true;
+    try {
+      const d = await fetchJSON("/api/plugins");
+      pluginState.installed = d.plugins || [];
+      pluginState.examples = d.examples || [];
+      renderPluginInstalled();
+      renderPluginExamples();
+      if (syncStage) {
+        await window.MimoPluginHost?.sync();
+      }
+    } catch (err) {
+      setPluginMsg("插件列表加载失败：" + err.message, "err");
+    } finally {
+      pluginState.loading = false;
+    }
+  }
+
+  async function fetchOfficialSkill() {
+    if (pluginState.skillDoc) return pluginState.skillDoc;
+    const d = await fetchJSON("/api/plugins/skill");
+    if (!d.ok) throw new Error(d.error || "获取 SKILL.md 失败");
+    pluginState.skillDoc = d;
+    return d;
+  }
+
+  async function importPluginFile(file, overwrite = false) {
+    if (!file) return;
+    setPluginMsg(`正在导入「${file.name}」…`);
+    try {
+      const res = await fetch(
+        `/api/plugins/import?overwrite=${overwrite ? "1" : "0"}&filename=${encodeURIComponent(file.name)}`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/zip" },
+          body: file,
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.error === "already_exists" && !overwrite) {
+        const ok = window.confirm(`${data.message || "该插件已安装"}。\n\n是否覆盖升级并保留原位置与设置？`);
+        if (ok) return importPluginFile(file, true);
+        setPluginMsg("已取消导入同名插件");
+        return;
+      }
+      if (!res.ok || !data.ok) throw new Error(data.message || data.error || "导入失败");
+      const p = data.plugin;
+      setPluginMsg(`${data.created ? "导入成功" : "升级成功"}：「${p.display_name}」已适配并悬浮显示`, "ok");
+      window.MimoPluginHost?.toast(`插件「${p.display_name}」已就绪`, "success");
+      await loadPluginsHub(true);
+    } catch (err) {
+      setPluginMsg("导入失败：" + err.message, "err");
+    }
+  }
+
+  async function installExamplePlugin(exId, overwrite = false) {
+    setPluginMsg("正在安装示例插件…");
+    try {
+      const res = await fetch(
+        `/api/plugins/examples/${encodeURIComponent(exId)}/install?overwrite=${overwrite ? "1" : "0"}`,
+        { method: "POST", credentials: "same-origin" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.error === "already_exists" && !overwrite) {
+        const ok = window.confirm(`${data.message || "该示例插件已安装"}，是否重新安装最新版？`);
+        if (ok) return installExamplePlugin(exId, true);
+        setPluginMsg("已取消重装");
+        return;
+      }
+      if (!res.ok || !data.ok) throw new Error(data.message || data.error || "安装失败");
+      const p = data.plugin;
+      setPluginMsg(`已安装「${p.display_name}」，现在就能在界面上拖动它`, "ok");
+      window.MimoPluginHost?.toast(`已安装「${p.display_name}」`, "success");
+      await loadPluginsHub(true);
+    } catch (err) {
+      setPluginMsg("安装示例失败：" + err.message, "err");
+    }
+  }
+
+  function setSettingsTab(tabName) {
+    const valid = ["plugins", "pricing", "general"].includes(tabName) ? tabName : "plugins";
+    $$(".set-tab").forEach((b) => {
+      const on = b.dataset.setTab === valid;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $$("[data-set-pane]").forEach((pane) => {
+      pane.hidden = pane.dataset.setPane !== valid;
+    });
+    if (valid === "plugins") {
+      loadPluginsHub(false);
+    } else if (valid === "pricing") {
+      loadPrices();
     }
   }
 
@@ -2586,18 +2958,23 @@
       if (card) card.hidden = true;
       syncSettingsControls();
       setPriceMsg("");
+      setPluginMsg("");
       priceState.dirty = false;
       // 首次打开要等服务端算完可用模型列表，先给个占位，别让用户对着空表格点
       if (!priceState.loaded) {
         const tbody = $("#price-tbody");
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="price-loading">价格表加载中…</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="price-loading">价格表加载中…</td></tr>`;
         const empty = $("#price-empty");
         if (empty) empty.hidden = true;
       }
+      setSettingsTab("plugins");
       loadPrices();
     };
     const closeSettings = () => {
       if (!settingsModal || !settingsBackdrop) return;
+      if (settingsModal.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
       settingsModal.classList.remove("open");
       settingsModal.setAttribute("aria-hidden", "true");
       settingsBackdrop.hidden = true;
@@ -2608,6 +2985,202 @@
     $("#btn-settings")?.addEventListener("click", openSettings);
     $("#settings-close")?.addEventListener("click", closeSettings);
     settingsBackdrop?.addEventListener("click", closeSettings);
+
+    // 设置顶部标签切换
+    $$(".set-tab").forEach((btn) => {
+      btn.addEventListener("click", () => setSettingsTab(btn.dataset.setTab));
+    });
+
+    // 插件中心：ZIP 拖拽与点击导入
+    const dropzone = $("#plug-dropzone");
+    const fileInput = $("#plug-file-input");
+    dropzone?.addEventListener("click", () => fileInput?.click());
+    dropzone?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput?.click();
+      }
+    });
+    fileInput?.addEventListener("change", () => {
+      const f = fileInput.files?.[0];
+      if (f) importPluginFile(f, false);
+      fileInput.value = "";
+    });
+    ["dragenter", "dragover"].forEach((evName) => {
+      dropzone?.addEventListener(evName, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("drag-over");
+      });
+    });
+    ["dragleave", "drop"].forEach((evName) => {
+      dropzone?.addEventListener(evName, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("drag-over");
+      });
+    });
+    dropzone?.addEventListener("drop", (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) importPluginFile(f, false);
+    });
+
+    // 官方 SKILL 复制 / 下载 / 预览
+    $("#plug-copy-skill")?.addEventListener("click", async () => {
+      try {
+        const doc = await fetchOfficialSkill();
+        const prefix =
+          "请参考以下 MiMo Token Statistics 悬浮插件开发规范（SKILL.md），帮我设计并生成一个可直接导入的 .zip 悬浮插件压缩包。如果你的环境可以创建文件，请按规范生成目录并打包 zip；否则给出完整目录结构与所有文件内容：\n\n";
+        const fullText = prefix + doc.content;
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(fullText);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = fullText;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        setPluginMsg("已复制官方 SKILL 规范到剪贴板，直接粘贴给任意 AI 即可生成插件", "ok");
+      } catch (err) {
+        setPluginMsg("复制失败：" + err.message, "err");
+      }
+    });
+
+    $("#plug-dl-skill")?.addEventListener("click", async () => {
+      try {
+        const doc = await fetchOfficialSkill();
+        const blob = new Blob([doc.content], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "SKILL.md";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setPluginMsg("已下载官方 SKILL.md", "ok");
+      } catch (err) {
+        setPluginMsg("下载失败：" + err.message, "err");
+      }
+    });
+
+    const toggleSkillPreview = async () => {
+      const box = $("#plug-skill-preview");
+      const code = $("#plug-skill-code");
+      const title = $("#plug-skill-preview-title");
+      if (!box || !code) return;
+      if (!box.hidden && box.dataset.mode === "official") {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      box.dataset.mode = "official";
+      if (title) title.textContent = "skills/mimo-plugin/SKILL.md";
+      if (!pluginState.skillDoc) code.textContent = "加载规范中…";
+      try {
+        const doc = await fetchOfficialSkill();
+        code.textContent = doc.content;
+      } catch (err) {
+        code.textContent = "加载失败：" + err.message;
+      }
+    };
+    $("#plug-toggle-skill")?.addEventListener("click", toggleSkillPreview);
+    $("#plug-close-skill")?.addEventListener("click", () => {
+      const box = $("#plug-skill-preview");
+      if (box) box.hidden = true;
+    });
+
+    // 已安装插件操作（事件委托）
+    $("#plug-installed-list")?.addEventListener("click", async (e) => {
+      const row = e.target.closest(".plug-item");
+      if (!row) return;
+      const pid = row.dataset.pid;
+      const p = pluginState.installed.find((x) => x.id === pid);
+      if (!p) return;
+
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "toggle-vis") {
+        const next = !(p.state?.visible !== false);
+        window.MimoPluginHost?.setVisible(pid, next);
+        p.state = { ...(p.state || {}), visible: next };
+        renderPluginInstalled();
+        return;
+      }
+      if (act === "reset-pos") {
+        window.MimoPluginHost?.resetPosition(pid);
+        setPluginMsg(`已将「${p.display_name}」复位到默认悬浮锚点`, "ok");
+        return;
+      }
+      if (act === "view-skill") {
+        try {
+          const d = await fetchJSON(`/api/plugins/${encodeURIComponent(pid)}`);
+          const box = $("#plug-skill-preview");
+          const code = $("#plug-skill-code");
+          const title = $("#plug-skill-preview-title");
+          if (box && code) {
+            box.hidden = false;
+            box.dataset.mode = "plugin";
+            if (title) title.textContent = `${pid}/SKILL.md`;
+            code.textContent = d.plugin?.skill_body || "（SKILL.md 无正文说明）";
+            box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        } catch (err) {
+          setPluginMsg("读取 SKILL.md 失败：" + err.message, "err");
+        }
+        return;
+      }
+      if (act === "export") {
+        window.open(`/api/plugins/${encodeURIComponent(pid)}/export.zip`, "_blank");
+        return;
+      }
+      if (act === "uninstall") {
+        const ok = window.confirm(`确定卸载插件「${p.display_name}」？\n插件的本地私有偏好存储也会一并清除。`);
+        if (!ok) return;
+        try {
+          const res = await fetch(`/api/plugins/${encodeURIComponent(pid)}`, {
+            method: "DELETE",
+            credentials: "same-origin",
+          });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok || !d.ok) throw new Error(d.error || "卸载失败");
+          window.MimoPluginHost?.removePlugin(pid);
+          setPluginMsg(`已卸载「${p.display_name}」`, "ok");
+          await loadPluginsHub(true);
+        } catch (err) {
+          setPluginMsg("卸载失败：" + err.message, "err");
+        }
+      }
+    });
+
+    $("#plug-installed-list")?.addEventListener("change", async (e) => {
+      const inp = e.target.closest('[data-act="toggle-enable"]');
+      if (!inp) return;
+      const row = inp.closest(".plug-item");
+      const pid = row?.dataset.pid;
+      if (!pid) return;
+      const enabled = !!inp.checked;
+      try {
+        await fetch(`/api/plugins/${encodeURIComponent(pid)}/state`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        await loadPluginsHub(true);
+      } catch (err) {
+        setPluginMsg("切换状态失败：" + err.message, "err");
+      }
+    });
+
+    // 示例插件操作
+    $("#plug-examples-grid")?.addEventListener("click", (e) => {
+      const card = e.target.closest(".plug-ex-card");
+      if (!card) return;
+      const exId = card.dataset.exId;
+      const act = e.target.closest("[data-ex-act]")?.dataset.exAct;
+      if (act === "install") installExamplePlugin(exId, false);
+      else if (act === "download") window.open(`/api/plugins/examples/${encodeURIComponent(exId)}/export.zip`, "_blank");
+    });
 
     $("#set-refresh")?.addEventListener("change", (e) => {
       setRefreshInterval(e.target.value);
@@ -2657,24 +3230,42 @@
     // 编辑区任何改动都记一笔，避免异步加载回来时把正在输入的内容覆盖掉
     $("#price-card")?.addEventListener(
       "input",
-      () => {
+      (e) => {
+        if (e.target?.id === "price-search") return;
         priceState.dirty = true;
+        renderPriceSavedAt(priceState.updatedAt);
       },
       true
     );
     $("#price-card")?.addEventListener(
       "change",
-      () => {
+      (e) => {
+        if (e.target?.id === "price-search") return;
         priceState.dirty = true;
+        renderPriceSavedAt(priceState.updatedAt);
       },
       true
     );
 
     $("#price-currency")?.addEventListener("change", () => {
+      syncPriceCurrencySymbols();
+      priceState.dirty = true;
+      renderPriceSavedAt(priceState.updatedAt);
       setPriceMsg("币种改动需点「保存价格」后生效", "");
     });
 
+    // 价格子视图切换（模型价目 / 谷时折扣规则）
+    $$(".price-sub-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setPriceView(btn.dataset.priceView));
+    });
+
+    $("#price-search")?.addEventListener("input", (e) => {
+      priceSearchQuery = e.target.value || "";
+      applyPriceSearch();
+    });
+
     $("#price-add-row")?.addEventListener("click", () => {
+      setPriceView("entries");
       addPriceRow();
       const rows = $$("#price-tbody tr");
       rows[rows.length - 1]?.querySelector(".price-model-sel")?.focus();
@@ -2710,22 +3301,28 @@
       if (e.target.closest(".pp-del")) {
         syncEditorState();
         priceState.profiles.splice(pi, 1);
+        priceState.dirty = true;
         renderProfiles();
         renderPriceRows();
+        renderPriceSavedAt(priceState.updatedAt);
         setPriceMsg("");
         return;
       }
       if (e.target.closest(".pp-add-rule")) {
         syncEditorState();
         priceState.profiles[pi].rules.push({ days: "all", start: "00:30", end: "08:30", multiplier: 0.5 });
+        priceState.dirty = true;
         renderProfiles();
+        renderPriceSavedAt(priceState.updatedAt);
         return;
       }
       if (e.target.closest(".pp-del-rule")) {
         const ri = Number(e.target.closest(".pp-rule")?.dataset.ri);
         syncEditorState();
         priceState.profiles[pi].rules.splice(ri, 1);
+        priceState.dirty = true;
         renderProfiles();
+        renderPriceSavedAt(priceState.updatedAt);
         return;
       }
     });
@@ -2743,6 +3340,8 @@
         } else if (el.classList?.contains("pp-mult")) {
           const m = normMultiplier(el.value);
           el.value = m ? String(m) : el.value;
+          const tag = el.closest(".pp-rule")?.querySelector(".pp-save-tag");
+          if (tag) tag.textContent = m ? discountBadgeText(m) : "无效";
           if (!m) el.classList.add("price-invalid");
           else el.classList.remove("price-invalid");
         }
@@ -2751,6 +3350,8 @@
     );
 
     $("#price-add-unpriced")?.addEventListener("click", () => {
+      if (!priceState.unpriced.length) return;
+      setPriceView("entries");
       syncEditorState();
       const have = new Set(
         priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`)
@@ -2771,7 +3372,9 @@
         });
         added += 1;
       }
+      if (added) priceState.dirty = true;
       renderPriceRows();
+      renderPriceSavedAt(priceState.updatedAt);
       setPriceMsg(added ? `已补 ${added} 行，填好单价后点「保存价格」` : "没有需要补齐的模型", "");
     });
 
@@ -2991,7 +3594,13 @@
       prefetchRanges();
     });
     loadHealth();
+    loadPluginsHub(true);
     startAutoRefresh();
+
+    window.MimoPluginHost?.init({
+      getContext: () => ({ range: state.range, overview: state.data }),
+      getTheme: () => state.theme,
+    });
   }
 
   if (document.readyState === "loading") {

@@ -18,6 +18,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/plugin.css" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF6A00'/%3E%3Cpath d='M8 22V10l5 7 5-7 5 12' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -331,18 +332,213 @@
     </div>
   </div>
 
+  <div class="plugin-stage" id="plugin-stage" aria-label="悬浮插件层"></div>
+
   <div class="modal-backdrop" id="settings-backdrop" hidden></div>
   <div class="modal settings-modal" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
     <div class="modal-head">
       <div class="modal-head-text">
         <div class="modal-title" id="settings-title">设置</div>
-        <div class="modal-sub">账号安全 · 功能偏好 · 数据说明</div>
+        <div class="modal-sub">悬浮插件平台 · 模型价格与谷时 · 偏好与安全</div>
       </div>
       <button class="btn icon" id="settings-close" aria-label="关闭">×</button>
     </div>
+
+    <div class="set-tabs" role="tablist" aria-label="设置分区">
+      <button type="button" class="set-tab active" data-set-tab="plugins" role="tab" aria-selected="true">
+        <span>悬浮插件</span>
+        <span class="set-tab-badge" id="tab-plugin-count" hidden>0</span>
+      </button>
+      <button type="button" class="set-tab" data-set-tab="pricing" role="tab" aria-selected="false">
+        <span>模型价格</span>
+      </button>
+      <button type="button" class="set-tab" data-set-tab="general" role="tab" aria-selected="false">
+        <span>常规与安全</span>
+      </button>
+    </div>
+
     <div class="modal-body settings-body">
-      <!-- 会话状态条 -->
-      <div class="set-card set-session-bar">
+      <!-- Tab 1: 悬浮插件平台 -->
+      <div class="set-pane" id="set-pane-plugins" data-set-pane="plugins">
+        <div class="plug-section">
+          <div class="plug-hero">
+            <div class="plug-dropzone" id="plug-dropzone" role="button" tabindex="0" aria-label="导入插件 ZIP 压缩包">
+              <div class="plug-drop-icon">📦</div>
+              <div class="plug-drop-title">导入悬浮插件 (.zip)</div>
+              <div class="plug-drop-sub">
+                拖入插件 <code>.zip</code> 包，或点击选择本地文件<br />
+                需包含标准 <code>SKILL.md</code> 与入口页面（≤ 10 MB）
+              </div>
+              <input type="file" id="plug-file-input" accept=".zip,application/zip" hidden />
+            </div>
+
+            <div class="plug-skill-card">
+              <div>
+                <span class="plug-skill-badge">SKILL 规范 · AI 直接编写</span>
+                <h4 class="plug-skill-title" style="margin-top:6px">把官方 SKILL.md 发给任意 AI</h4>
+                <p class="plug-skill-desc">
+                  将插件开发规范交给 Claude / MiMo / Cursor / ChatGPT，描述你想要的胶囊、悬浮球或多模型曲线悬浮窗，导出 <code>.zip</code> 即可即插即用。
+                </p>
+              </div>
+              <div class="plug-skill-actions">
+                <button type="button" class="btn primary" id="plug-copy-skill">复制给 AI</button>
+                <button type="button" class="btn ghost" id="plug-dl-skill">下载 SKILL.md</button>
+                <button type="button" class="btn ghost" id="plug-toggle-skill">预览规范</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="plug-skill-preview" id="plug-skill-preview" hidden>
+            <div class="plug-skill-preview-head">
+              <span id="plug-skill-preview-title">skills/mimo-plugin/SKILL.md</span>
+              <button type="button" class="btn ghost" id="plug-close-skill" style="height:24px;min-height:0;padding:0 8px;font-size:11px">收起</button>
+            </div>
+            <pre class="plug-skill-code" id="plug-skill-code">加载中…</pre>
+          </div>
+
+          <div class="plug-msg" id="plug-msg" role="status" aria-live="polite"></div>
+
+          <div>
+            <div class="plug-group-head">
+              <div class="plug-group-title">
+                <span>已安装插件</span>
+                <span class="plug-count-pill" id="plug-installed-count">0</span>
+              </div>
+              <span style="font-size:11.5px;color:var(--text-3)">开启后实时悬浮在界面上，可自由拖拽吸附</span>
+            </div>
+            <div class="plug-list" id="plug-installed-list">
+              <div class="plug-empty">加载插件列表中…</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="plug-group-head">
+              <div class="plug-group-title">
+                <span>官方示例插件</span>
+                <span class="plug-count-pill" id="plug-examples-count">0</span>
+              </div>
+              <span style="font-size:11.5px;color:var(--text-3)">一键体验或下载 ZIP 作为 AI 编写参考模板</span>
+            </div>
+            <div class="plug-examples-grid" id="plug-examples-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: 重构后的高级模型价格配置 -->
+      <div class="set-pane" id="set-pane-pricing" data-set-pane="pricing" hidden>
+        <div class="set-card" id="price-card" style="padding:14px 16px 16px">
+          <div class="price-overview">
+            <div class="price-stat-box">
+              <span class="price-stat-lbl">已配价模型</span>
+              <div class="price-stat-val" id="price-stat-count">—</div>
+              <span class="price-stat-sub" id="price-stat-cov">每 100 万 tokens 计价</span>
+            </div>
+            <div class="price-stat-box">
+              <span class="price-stat-lbl">结算币种</span>
+              <div class="price-cur-row">
+                <select id="price-currency" class="select set-select" aria-label="币种">
+                  <option value="CNY">CNY ¥</option>
+                  <option value="USD">USD $</option>
+                  <option value="EUR">EUR €</option>
+                  <option value="JPY">JPY JP¥</option>
+                  <option value="HKD">HK$ HK$</option>
+                </select>
+                <span class="price-stat-sub">/ 1M tokens</span>
+              </div>
+            </div>
+            <div class="price-stat-box">
+              <span class="price-stat-lbl">本机模型覆盖</span>
+              <button type="button" class="price-cov-pill" id="price-add-unpriced" title="把本机出现过但还没配价格的模型一键补进表里">
+                检查中…
+              </button>
+              <span class="price-stat-sub">同名模型跨渠道价格可分别配置</span>
+            </div>
+          </div>
+
+          <div class="price-subnav">
+            <div class="price-sub-seg" role="tablist" aria-label="价格视图切换">
+              <button type="button" class="price-sub-btn active" data-price-view="entries" role="tab" aria-selected="true">
+                <span>模型价目</span>
+                <span class="price-sub-cnt" id="price-cnt-entries">0</span>
+              </button>
+              <button type="button" class="price-sub-btn" data-price-view="profiles" role="tab" aria-selected="false">
+                <span>🌙 谷时折扣规则</span>
+                <span class="price-sub-cnt" id="price-cnt-profiles">0</span>
+              </button>
+            </div>
+
+            <div class="price-toolbar-actions" id="price-actions-entries">
+              <details class="price-preset" id="price-preset">
+                <summary class="btn ghost" title="一键填入官方价目">一键预设</summary>
+                <div class="price-preset-menu" id="price-preset-menu"></div>
+              </details>
+              <button type="button" class="btn primary" id="price-add-row">+ 添加模型</button>
+            </div>
+
+            <div class="price-toolbar-actions" id="price-actions-profiles" hidden>
+              <button type="button" class="btn primary" id="price-add-profile">+ 新建谷时规则</button>
+            </div>
+          </div>
+
+          <div id="price-view-entries">
+            <div class="price-toolbar">
+              <div class="price-search-wrap">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
+                <input type="search" id="price-search" class="price-search-inp" placeholder="筛选模型 ID 或渠道…" autocomplete="off" />
+              </div>
+              <p class="price-pane-desc" style="font-size:11px">
+                不确定渠道选「<strong>全部渠道</strong>」即可匹配所有渠道；输出单价含 reasoning 思考 tokens
+              </p>
+            </div>
+
+            <div class="price-table-wrap">
+              <table class="price-table">
+                <thead>
+                  <tr>
+                    <th style="min-width:210px">模型与渠道</th>
+                    <th class="num-th" title="未命中缓存的输入 tokens 单价">
+                      <span class="th-inner"><i class="th-dot" style="background:var(--blue)"></i>输入</span>
+                    </th>
+                    <th class="num-th" title="命中缓存的输入 tokens 单价（tokens.cache.read）">
+                      <span class="th-inner"><i class="th-dot" style="background:var(--cyan)"></i>缓存命中</span>
+                    </th>
+                    <th class="num-th" title="输出 tokens 单价，reasoning 思考按同价计">
+                      <span class="th-inner"><i class="th-dot" style="background:var(--violet)"></i>输出</span>
+                    </th>
+                    <th class="num-th" title="写入缓存的 tokens 单价；MiMo 不单独收费，多数情况留空">
+                      <span class="th-inner"><i class="th-dot" style="background:var(--text-3)"></i>缓存写</span>
+                    </th>
+                    <th style="min-width:112px">谷时折扣</th>
+                    <th aria-label="操作"></th>
+                  </tr>
+                </thead>
+                <tbody id="price-tbody"></tbody>
+              </table>
+            </div>
+            <div class="price-empty" id="price-empty" hidden>还没有配置模型价格。点击「一键预设」填入官方价目，或点「+ 添加模型」手动配置。</div>
+          </div>
+
+          <div id="price-view-profiles" hidden>
+            <div class="price-pane-head">
+              <p class="price-pane-desc">
+                定义夜间 / 周末折扣时段字典（如 DeepSeek 谷时 5 折），再到「<strong>模型价目</strong>」的谷时列选用。时段支持跨零点与全天 <code>00:00–24:00</code>。
+              </p>
+            </div>
+            <div class="price-profiles" id="price-profiles"></div>
+          </div>
+
+          <div class="settings-msg" id="price-msg" role="status" aria-live="polite" style="margin-top:8px"></div>
+          <div class="price-foot">
+            <span class="price-saved-at" id="price-saved-at"></span>
+            <button type="button" class="btn primary" id="price-save">保存价格</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 常规与安全 -->
+      <div class="set-pane" id="set-pane-general" data-set-pane="general" hidden>
+        <!-- 会话状态条 -->
+        <div class="set-card set-session-bar">
         <div class="set-session-info">
           <div class="set-session-dot" aria-hidden="true"></div>
           <div>
@@ -401,66 +597,7 @@
         </div>
       </div>
 
-      <!-- 模型价格：用于把 token 换算成预估费用 -->
-      <div class="set-card" id="price-card">
-        <div class="set-card-head">
-          <h3 class="set-card-title">模型价格</h3>
-          <p class="set-card-sub">按每 100 万 tokens 填单价，看板据此估算费用；只保存在本机 prices.json</p>
-        </div>
-        <div class="price-toolbar">
-          <label class="price-currency-field">
-            <span class="field-label">币种</span>
-            <select id="price-currency" class="select set-select" aria-label="币种">
-              <option value="CNY">CNY ¥</option>
-              <option value="USD">USD $</option>
-              <option value="EUR">EUR €</option>
-              <option value="JPY">JPY JP¥</option>
-              <option value="HKD">HK$ HK$</option>
-            </select>
-          </label>
-          <div class="price-toolbar-actions">
-            <details class="price-preset" id="price-preset">
-              <summary class="btn ghost" title="一键填入官方价目">预设</summary>
-              <div class="price-preset-menu" id="price-preset-menu"></div>
-            </details>
-            <button type="button" class="btn ghost" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里">补齐未配置</button>
-            <button type="button" class="btn ghost" id="price-add-row">添加价目</button>
-            <button type="button" class="btn ghost" id="price-add-profile">添加谷时字典</button>
-          </div>
-        </div>
-        <p class="price-hint">
-          同名模型在不同渠道价格可能不同；不确定选哪个就选「<strong>全部渠道</strong>」，它会同时匹配 mimo / xiaomi / mimo-desktop 等所有渠道。
-        </p>
-
-        <div class="price-profiles" id="price-profiles"></div>
-
-        <div class="price-unpriced-hint" id="price-unpriced-hint"></div>
-        <div class="price-table-wrap">
-          <table class="price-table">
-            <thead>
-              <tr>
-                <th>渠道</th>
-                <th>模型</th>
-                <th class="ph" title="命中缓存的输入 tokens 单价（tokens.cache.read）"><span>输入</span><em>命中缓存</em></th>
-                <th class="ph" title="未命中缓存的输入 tokens 单价"><span>输入</span><em>未命中缓存</em></th>
-                <th class="ph" title="输出 tokens 单价，reasoning（思考）按同价计"><span>输出</span><em>含 reasoning</em></th>
-                <th class="ph" title="写入缓存的 tokens 单价；MiMo 不单独收费，多数情况留空即可"><span>缓存写入</span><em>多为 0</em></th>
-                <th>谷时</th>
-                <th aria-label="操作"></th>
-              </tr>
-            </thead>
-            <tbody id="price-tbody"></tbody>
-          </table>
-        </div>
-        <div class="price-empty" id="price-empty" hidden>还没有价格。点「补齐未配置」按本机模型自动生成行。</div>
-        <div class="settings-msg" id="price-msg" role="status" aria-live="polite"></div>
-        <div class="settings-actions">
-          <span class="price-saved-at" id="price-saved-at"></span>
-          <button type="button" class="btn primary" id="price-save">保存价格</button>
-        </div>
-      </div>
-
-      <!-- 修改密码：默认隐藏，点状态条「修改密码」展开 -->
+        <!-- 修改密码：默认隐藏，点状态条「修改密码」展开 -->
       <div class="set-card" id="password-card" hidden>
         <div class="set-card-head">
           <h3 class="set-card-title">修改访问密码</h3>
@@ -512,6 +649,7 @@
           <li><strong>预估生成速度（t/s）</strong> = (output + reasoning) ÷ 解码耗时（已剔除首 token 等待与预填充）；首字延迟 = 请求发出到首个流式片段落库。两者都取<strong>逐请求中位数</strong>，只统计有完整时间戳、总耗时 5 分钟内的请求，并剔除低于 5 t/s 的样本（多为休眠、断流，不是真的在生成），所以采样数会小于请求数。</li>
           <li>速度类指标是<strong>客户端观测值，绝对值有偏差、偏乐观</strong>：解码窗口内仍含每段数据的下行与本地处理，且已排除首字等待和预填充，因此不能与厂商宣传值直接对比；同时<strong>在同一台机器、同一采集方式下做模型 / 项目之间的横向比较是可靠的</strong>。峰值与瞬时速度无法得到（数据库没有逐 chunk 时间戳）。</li>
         </ul>
+        </div>
       </div>
     </div>
   </div>
@@ -519,6 +657,7 @@
   <div class="hover-card" id="hover-card" hidden></div>
   <div class="chart-tooltip" id="chart-tooltip" hidden></div>
 
+  <script src="/js/plugin-host.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

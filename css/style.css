@@ -213,11 +213,61 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 
 /* ── Settings modal ─────────────────────────────────────── */
 .settings-modal {
-  width: min(700px, calc(100vw - 16px));
+  width: min(920px, calc(100vw - 20px));
+}
+.set-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 18px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+}
+.set-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.set-tab:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.set-tab.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.set-tab-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 .settings-modal .modal-body.settings-body {
   gap: 12px;
   padding-top: 14px;
+}
+.set-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 .set-card {
   background: var(--surface);
@@ -1535,6 +1585,9 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   transition: opacity .18s ease, transform .18s ease, visibility .18s;
   overflow: hidden;
 }
+.modal.settings-modal {
+  width: min(920px, calc(100vw - 24px));
+}
 .modal.open {
   opacity: 1;
   visibility: visible;
@@ -2436,27 +2489,184 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   padding-top: 12px;
 }
 
-/* ── Price editor ────────────────────────────────────────── */
-.price-toolbar {
+/* ── Price editor (Redesigned High-Craft UI) ──────────────── */
+.price-overview {
+  display: grid;
+  grid-template-columns: 1fr auto 1.2fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.price-stat-box {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 52%, var(--surface));
+  border: 1px solid var(--border-subtle);
+}
+.price-stat-lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+.price-stat-val {
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.price-stat-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.price-cur-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+}
+.price-cur-row .select {
+  height: 30px;
+  min-width: 96px;
+  max-width: 110px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.price-cov-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+.price-cov-pill.ok {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 30%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  cursor: default;
+}
+.price-cov-pill.warn {
+  color: var(--yellow);
+  border-color: color-mix(in srgb, var(--yellow) 36%, transparent);
+  background: color-mix(in srgb, var(--yellow) 12%, transparent);
+}
+.price-cov-pill.warn:hover {
+  border-color: var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 18%, transparent);
+}
+
+/* Sub-navigation inside Pricing tab */
+.price-subnav {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.price-sub-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+}
+.price-sub-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+}
+.price-sub-btn:hover { color: var(--text); }
+.price-sub-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.price-sub-cnt {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.price-sub-btn.active .price-sub-cnt { color: var(--accent); }
+
+.price-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.price-currency-field {
+.price-search-wrap {
+  flex: 1;
+  min-width: 160px;
+  max-width: 260px;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
 }
-.price-currency-field .field-label { margin: 0; white-space: nowrap; }
-.price-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.price-search-wrap svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.price-search-inp {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+.price-search-inp::placeholder { color: var(--text-3); }
+.price-search-inp:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.price-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .price-toolbar-actions .btn {
-  height: 30px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 11px;
   font-size: 12px;
   min-height: 0;
+  border-radius: 9px;
 }
 
 /* 预设下拉（details/summary，无需额外 JS 控制开合） */
@@ -2466,7 +2676,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 .price-preset > summary::-webkit-details-marker { display: none; }
 .price-preset > summary::after {
@@ -2482,12 +2692,12 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   right: 0;
   top: calc(100% + 6px);
   z-index: 30;
-  min-width: 240px;
-  padding: 4px;
-  background: var(--surface);
+  min-width: 256px;
+  padding: 5px;
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2497,143 +2707,25 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   flex-direction: column;
   gap: 2px;
   text-align: left;
-  padding: 7px 9px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
 }
 .preset-item:hover { background: var(--surface-2); }
-.preset-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.preset-name { font-size: 12.5px; font-weight: 650; color: var(--text); }
 .preset-note { font-size: 11px; color: var(--text-3); line-height: 1.4; }
-.price-unpriced-hint {
-  font-size: 11.5px;
-  color: var(--text-3);
-  margin-bottom: 6px;
-}
-.price-unpriced-hint:empty { display: none; }
-.price-hint {
-  margin: -2px 0 10px;
-  font-size: 11.5px;
-  color: var(--text-3);
-  line-height: 1.5;
-}
-.price-hint strong { color: var(--text-2); font-weight: 600; }
 
-/* 渠道 / 模型：下拉优先，选「自定义」才出现输入框。
-   注意必须包一层 div —— 把 td 本身设成 flex 会让它脱离表格布局，整行错位 */
-.price-cell { display: flex; flex-direction: column; gap: 4px; }
-.price-cell .price-input { min-width: 0; }
-select.price-input {
-  appearance: none;
-  padding-right: 18px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
-    linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
-  background-position: calc(100% - 11px) calc(50% - 2px), calc(100% - 7px) calc(50% - 2px);
-  background-size: 4px 4px, 4px 4px;
-  background-repeat: no-repeat;
-  cursor: pointer;
-}
-
-/* 谷时字典 */
-.price-profiles {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.price-profiles:empty { display: none; }
-.price-profile {
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 8px 10px 10px;
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
-}
-.pp-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.pp-head .pp-name { flex: 1; min-width: 0; font-weight: 600; }
-/* 折叠：收起时只留标题行 + 一行摘要 */
-.pp-toggle {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-3);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  transition: transform .15s, color .15s;
-}
-.pp-toggle:hover { color: var(--text); background: var(--surface-2); }
-/* 收起朝右 ▸、展开朝下 ▾ */
-.price-profile:not(.collapsed) .pp-toggle { transform: rotate(90deg); }
-.pp-summary {
-  display: none;
-  font-size: 11.5px;
-  color: var(--text-3);
-  line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.price-profile.collapsed .pp-summary { display: block; }
-.price-profile.collapsed .pp-head { margin-bottom: 2px; }
-.price-profile.collapsed .pp-body { display: none; }
-.pp-hint {
-  margin: 4px 0 0;
-  font-size: 11px;
-  color: var(--text-3);
-  line-height: 1.5;
-}
-.pp-hint code {
-  background: var(--surface-2);
-  padding: 0 3px;
-  border-radius: 4px;
-}
-.pp-del,
-.pp-del-rule,
-.pp-add-rule {
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  font-size: 12px;
-  cursor: pointer;
-  border-radius: 6px;
-  padding: 4px 8px;
-  white-space: nowrap;
-}
-.pp-del:hover,
-.pp-del-rule:hover { background: color-mix(in srgb, var(--danger, #ff7b72) 14%, transparent); color: var(--danger, #ff7b72); }
-.pp-add-rule { color: var(--accent); font-weight: 600; padding-left: 0; }
-.pp-add-rule:hover { text-decoration: underline; }
-.pp-rules { display: flex; flex-direction: column; gap: 5px; margin-bottom: 2px; }
-.pp-rule {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-.pp-rule .pp-days { width: 76px; }
-.pp-rule .pp-time { width: 62px; text-align: center; }
-.pp-rule .pp-mult { width: 56px; text-align: right; }
-.pp-dash { color: var(--text-3); }
-.pp-del-rule { padding: 2px 6px; font-size: 14px; line-height: 1; }
-.price-input.price-invalid {
-  border-color: var(--danger, #ff7b72);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger, #ff7b72) 16%, transparent);
-}
+/* Modern Pricing Table */
 .price-table-wrap {
-  max-height: 260px;
+  max-height: 340px;
   overflow: auto;
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 .price-table {
   width: 100%;
@@ -2644,74 +2736,413 @@ select.price-input {
 .price-table th {
   position: sticky;
   top: 0;
-  z-index: 1;
-  background: var(--surface-2);
+  z-index: 2;
+  background: color-mix(in srgb, var(--surface-2) 92%, var(--surface));
+  backdrop-filter: blur(8px);
   text-align: left;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--text-3);
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-subtle);
+  font-weight: 650;
+  color: var(--text-2);
+  padding: 8px 7px;
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
-/* 价格列用两行表头，和官方价目「输入（命中/未命中缓存）、输出」的口径对齐 */
-.price-table th.ph { line-height: 1.25; padding-top: 5px; padding-bottom: 5px; }
-.price-table th.ph span { display: block; color: var(--text-2); }
-.price-table th.ph em {
-  display: block;
-  font-style: normal;
+.price-table th .th-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.price-table th .th-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.price-table th .th-unit {
   font-size: 10px;
   font-weight: 500;
   color: var(--text-3);
+  margin-left: 2px;
 }
+.price-table th.num-th { text-align: right; }
 .price-table td {
-  padding: 4px 6px;
+  padding: 6px 6px;
   border-bottom: 1px solid var(--border-subtle);
-  vertical-align: top;
+  vertical-align: middle;
+  transition: background 0.12s;
 }
-.price-table tr:last-child td { border-bottom: none; }
+.price-table tbody tr:last-child td { border-bottom: none; }
+.price-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.price-table tbody tr.row-hidden { display: none; }
+
+/* Model + channel identity cell */
+.price-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.price-model-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.price-prov-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.price-prov-lbl {
+  font-size: 10px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
 .price-input {
   width: 100%;
   min-width: 0;
-  height: 28px;
-  padding: 0 7px;
-  border-radius: 7px;
+  height: 31px;
+  padding: 0 8px;
+  border-radius: 8px;
   border: 1px solid var(--border-subtle);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text);
   font: inherit;
   font-size: 12px;
   outline: none;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
 }
+.price-input:hover { border-color: var(--border); }
 .price-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
-/* 铺满单元格，避免点到输入框与单元格之间的空隙时焦点落空 */
+
+select.price-input {
+  appearance: none;
+  padding-right: 20px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
+    linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
+  background-position: calc(100% - 11px) calc(50% - 2px), calc(100% - 7px) calc(50% - 2px);
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.price-model-sel {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  width: auto;
+  min-width: 145px;
+  max-width: 215px;
+  height: 30px;
+  background-color: var(--surface);
+}
+.price-model {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  min-width: 138px;
+  height: 30px;
+}
+.price-prov-sel {
+  height: 24px;
+  font-size: 10.5px;
+  color: var(--text-2);
+  background-color: transparent;
+  border-color: transparent;
+  padding-left: 4px;
+  max-width: 215px;
+}
+.price-prov-sel:hover,
+.price-prov:hover {
+  border-color: var(--border-subtle);
+  background-color: var(--surface-2);
+}
+.price-prov-sel:focus,
+.price-prov:focus {
+  background-color: var(--surface);
+  border-color: var(--accent);
+}
+
+/* Numeric currency input wrapper */
+.price-num-box {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 56px;
+  height: 31px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+.price-num-box:hover { border-color: var(--border); }
+.price-num-box:focus-within {
+  background: var(--surface);
+}
+.price-num-box.tone-in:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 16%, transparent);
+}
+.price-num-box.tone-cr {
+  background: color-mix(in srgb, var(--cyan) 5%, var(--surface-2));
+}
+.price-num-box.tone-cr:focus-within {
+  border-color: var(--cyan);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 16%, transparent);
+}
+.price-num-box.tone-out {
+  background: color-mix(in srgb, var(--violet) 5%, var(--surface-2));
+}
+.price-num-box.tone-out:focus-within {
+  border-color: var(--violet);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 16%, transparent);
+}
+.price-num-box.tone-cw {
+  background: transparent;
+}
+.price-num-box.tone-cw:focus-within {
+  border-color: var(--text-3);
+  background: var(--surface);
+}
+.pi-sym {
+  padding-left: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  user-select: none;
+  flex-shrink: 0;
+}
 .price-num {
+  border: 0;
+  background: transparent;
+  height: 100%;
+  padding: 0 8px 0 4px;
   text-align: right;
   width: 100%;
   min-width: 44px;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 12px;
 }
-/* 下拉按内容撑开，字典名长也不会被截断；表格横向滚动时删除列吸附在右侧 */
-.price-offpeak { width: auto; min-width: 92px; max-width: 104px; }
+.price-num:focus {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.price-num::placeholder { color: var(--text-3); font-weight: 400; }
+
+.price-offpeak {
+  width: 100%;
+  min-width: 104px;
+  max-width: 124px;
+  height: 31px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.price-offpeak.is-active {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
+  background-color: var(--accent-soft);
+}
+
 .price-table th:last-child,
 .price-table td:last-child {
   position: sticky;
   right: 0;
   background: var(--surface);
   z-index: 2;
+  width: 36px;
+  text-align: center;
 }
 .price-table thead th:last-child {
   background: var(--surface-2);
   z-index: 3;
 }
-.price-model { min-width: 130px; }
-.price-prov { min-width: 92px; }
-.price-cell .price-prov-sel,
-.price-cell .price-model-sel { width: auto; min-width: 96px; max-width: 124px; }
+.price-table tbody tr:hover td:last-child {
+  background: color-mix(in srgb, var(--surface-2) 92%, var(--surface));
+}
 .price-del {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.price-del:hover {
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+  color: var(--red);
+}
+.price-input.price-invalid {
+  border-color: var(--red) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 18%, transparent) !important;
+}
+
+/* Off-peak profiles (Redesigned) */
+.price-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.price-pane-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.45;
+}
+.price-pane-desc strong { color: var(--text-2); font-weight: 600; }
+
+.price-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.price-profile {
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
+  border-radius: 12px;
+  padding: 10px 12px 12px;
+  background: color-mix(in srgb, var(--accent) 3.5%, var(--surface));
+}
+.pp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pp-moon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  background: var(--accent-soft);
+  flex-shrink: 0;
+}
+.pp-head .pp-name {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  font-weight: 650;
+  background: var(--surface);
+}
+.pp-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.pp-toggle {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform .15s, color .15s, border-color .15s;
+}
+.pp-toggle:hover { color: var(--text); border-color: var(--border); }
+.price-profile:not(.collapsed) .pp-toggle { transform: rotate(90deg); }
+.pp-del {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.pp-del:hover {
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+}
+.pp-summary {
+  display: none;
+  margin-top: 7px;
+  padding-left: 34px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.price-profile.collapsed .pp-summary { display: block; }
+.price-profile.collapsed .pp-body { display: none; }
+
+.pp-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.pp-rules { display: flex; flex-direction: column; gap: 6px; }
+.pp-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.pp-rule .pp-days { width: 88px; height: 29px; font-size: 11.5px; }
+.pp-rule .pp-time {
+  width: 68px;
+  height: 29px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pp-rule .pp-mult {
+  width: 58px;
+  height: 29px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.pp-save-tag {
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.pp-dash { color: var(--text-3); font-weight: 600; }
+.pp-del-rule {
+  margin-left: auto;
   width: 24px;
   height: 24px;
   border: 0;
@@ -2722,30 +3153,74 @@ select.price-input {
   line-height: 1;
   cursor: pointer;
 }
-.price-del:hover { background: color-mix(in srgb, var(--danger, #ff7b72) 16%, transparent); color: var(--danger, #ff7b72); }
+.pp-del-rule:hover { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.pp-add-rule {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+.pp-add-rule:hover { text-decoration: underline; }
+.pp-hint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.pp-hint code {
+  font-family: var(--mono);
+  background: var(--surface-2);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+/* Sticky Pricing Save Footer */
+.price-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
 .price-saved-at {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-3);
   line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.price-dirty-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--yellow);
+  flex-shrink: 0;
 }
 .price-saved-at:empty { display: none; }
 .price-empty {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-3);
-  padding: 10px 2px;
+  padding: 26px 12px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 35%, transparent);
 }
 .price-loading {
   font-size: 12px;
   color: var(--text-3);
-  padding: 16px 8px;
+  padding: 20px 10px;
   text-align: center;
 }
-#price-card .settings-actions { margin-top: 10px; }
 
 /* 费用 / 速度的细节样式 */
 .dk.dk-speed .v { color: var(--text); }
@@ -2755,14 +3230,13 @@ select.price-input {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 560px) {
-  .price-table-wrap { max-height: 220px; }
-  .price-model { min-width: 108px; }
-  .price-num { width: 58px; }
-  .price-prov { min-width: 70px; }
-  .price-cell .price-prov-sel,
-  .price-cell .price-model-sel { min-width: 96px; }
-  .pp-rule { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .set-tabs { padding: 0 12px 10px; overflow-x: auto; }
+  .price-overview { grid-template-columns: 1fr 1fr; }
+  .price-stat-box:last-child { grid-column: 1 / -1; }
+  .price-table-wrap { max-height: 260px; }
+  .price-num-box { min-width: 68px; }
+  .price-model-sel, .price-model { min-width: 120px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,666 @@
+/* MiMo Token Statistics — Floating Plugin Layer & Plugin Hub */
+
+/* ── Floating Stage ───────────────────────────────────────── */
+.plugin-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.plugin-float {
+  position: fixed;
+  box-sizing: border-box;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  border: 1px solid color-mix(in srgb, var(--border) 92%, transparent);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.16),
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition:
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+  will-change: left, top, width, height;
+}
+
+html[data-theme="light"] .plugin-float {
+  background: color-mix(in srgb, #ffffff 88%, transparent);
+  box-shadow:
+    0 10px 28px rgba(15, 23, 42, 0.1),
+    0 2px 6px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.plugin-float:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.22),
+    0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="light"] .plugin-float:hover {
+  box-shadow:
+    0 14px 32px rgba(15, 23, 42, 0.13),
+    0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.plugin-float.dragging {
+  cursor: grabbing;
+  border-color: var(--accent);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.28),
+    0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: none !important;
+}
+
+.plugin-float.dragging .plugin-iframe {
+  pointer-events: none;
+}
+
+.plugin-mode-capsule {
+  border-radius: 999px;
+  overflow: visible;
+}
+.plugin-mode-capsule:not(.is-expanded) {
+  width: max-content;
+  height: 38px;
+}
+.plugin-mode-capsule .plugin-iframe {
+  border-radius: 999px;
+}
+.plugin-mode-capsule.is-expanded {
+  border-radius: 18px;
+}
+.plugin-mode-capsule.is-expanded .plugin-iframe {
+  border-radius: 17px;
+}
+
+.plugin-mode-orb {
+  border-radius: 50%;
+  overflow: visible;
+}
+.plugin-mode-orb .plugin-iframe {
+  border-radius: 50%;
+}
+.plugin-mode-orb.is-expanded {
+  border-radius: 18px;
+}
+.plugin-mode-orb.is-expanded .plugin-iframe {
+  border-radius: 17px;
+}
+
+.plugin-mode-window {
+  border-radius: 16px;
+  overflow: visible;
+}
+.plugin-mode-window .plugin-iframe {
+  border-radius: 15px;
+}
+
+.plugin-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+}
+
+/* Subtle floating micro-chrome on hover */
+.plugin-chrome {
+  position: absolute;
+  top: -30px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 5;
+}
+
+.plugin-float:hover .plugin-chrome,
+.plugin-float.dragging .plugin-chrome,
+.plugin-float:focus-within .plugin-chrome {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.plugin-float.is-pinned .pc-drag {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pc-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: var(--text-3);
+  cursor: grab;
+  touch-action: none;
+}
+.pc-drag:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.pc-drag:active {
+  cursor: grabbing;
+}
+
+.pc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: var(--text-2);
+  padding: 0;
+  transition: background 0.14s, color 0.14s;
+}
+.pc-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.pc-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.pc-btn-hide:hover {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+}
+
+.plugin-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  pointer-events: none;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
+}
+.plugin-badge.tone-accent { background: var(--accent); color: #fff; border-color: transparent; }
+.plugin-badge.tone-green { background: var(--green); color: #fff; border-color: transparent; }
+.plugin-badge.tone-red { background: var(--red); color: #fff; border-color: transparent; }
+
+.plugin-err-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 10px 14px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--red) 12%, var(--bg-elevated));
+  color: var(--red);
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+/* Host plugin toast */
+.plugin-toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.plugin-toast {
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.plugin-toast.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.plugin-toast.tone-success { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.plugin-toast.tone-warn { border-color: color-mix(in srgb, var(--yellow) 45%, var(--border)); }
+.plugin-toast.tone-error { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); color: var(--red); }
+
+/* ── Settings → Plugin Hub ────────────────────────────────── */
+.plug-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plug-hero {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 10px;
+}
+
+.plug-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 14px;
+  border-radius: 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
+  background:
+    radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%),
+    color-mix(in srgb, var(--surface-2) 65%, transparent);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.16s, background 0.16s, transform 0.14s, box-shadow 0.16s;
+}
+.plug-dropzone:hover,
+.plug-dropzone.drag-over {
+  border-color: var(--accent);
+  background:
+    radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 16%, transparent), transparent 65%),
+    var(--surface-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.plug-dropzone.drag-over {
+  transform: scale(1.01);
+}
+.plug-drop-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 17px;
+}
+.plug-drop-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.plug-drop-sub {
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.45;
+}
+.plug-drop-sub code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  background: var(--surface-3);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--text-2);
+}
+
+.plug-skill-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--violet) 8%, var(--surface)), var(--surface));
+}
+.plug-skill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--violet) 26%, transparent);
+}
+.plug-skill-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.plug-skill-desc {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.plug-skill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plug-skill-actions .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+.plug-msg {
+  font-size: 12px;
+  color: var(--text-2);
+  min-height: 1.2em;
+}
+.plug-msg:empty { display: none; }
+.plug-msg.ok { color: var(--green); }
+.plug-msg.err { color: var(--red); }
+
+.plug-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.plug-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.plug-count-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.plug-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plug-empty {
+  padding: 20px 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--border);
+  text-align: center;
+  color: var(--text-3);
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--surface-2) 40%, transparent);
+}
+
+.plug-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-2) 48%, var(--surface));
+  transition: border-color 0.15s, background 0.15s;
+}
+.plug-item:hover {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surface-2) 75%, var(--surface));
+}
+.plug-item.is-disabled {
+  opacity: 0.62;
+}
+
+.plug-item-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.plug-item-body {
+  flex: 1;
+  min-width: 0;
+}
+.plug-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plug-item-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.plug-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.plug-tag.mode { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
+.plug-tag.ver { font-family: var(--mono); font-size: 10px; color: var(--text-3); }
+.plug-tag.err { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); border-color: color-mix(in srgb, var(--red) 30%, transparent); }
+
+.plug-item-desc {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plug-item-perms {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.perm-chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-3);
+  background: color-mix(in srgb, var(--surface-3) 80%, transparent);
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.plug-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.plug-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.plug-icon-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border-subtle);
+}
+.plug-icon-btn.danger:hover {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  border-color: color-mix(in srgb, var(--red) 25%, transparent);
+}
+.plug-icon-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.plug-examples-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.plug-ex-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-2) 42%, var(--surface));
+  transition: border-color 0.15s, transform 0.15s;
+}
+.plug-ex-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.plug-ex-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plug-ex-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.plug-ex-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.2;
+}
+.plug-ex-mode {
+  font-size: 10.5px;
+  color: var(--text-3);
+  margin-top: 1px;
+}
+.plug-ex-desc {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.45;
+  margin: 0;
+}
+.plug-ex-actions {
+  display: flex;
+  gap: 6px;
+}
+.plug-ex-actions .btn {
+  flex: 1;
+  height: 28px;
+  min-height: 0;
+  padding: 0 8px;
+  font-size: 11.5px;
+  border-radius: 8px;
+  justify-content: center;
+}
+
+/* SKILL preview box inside plugin tab */
+.plug-skill-preview {
+  margin-top: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+}
+.plug-skill-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.plug-skill-code {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 280px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Gear button subtle active dot when plugins are active */
+#btn-settings {
+  position: relative;
+}
+#btn-settings.has-plugins::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+@media (max-width: 720px) {
+  .plug-hero { grid-template-columns: 1fr; }
+  .plug-examples-grid { grid-template-columns: 1fr; }
+  .plug-item { flex-wrap: wrap; }
+  .plug-item-actions { width: 100%; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--border-subtle); }
+}

@@ -18,18 +18,25 @@ Xiaomi MiMo Token Statistics
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import gzip
 import hmac
 import io
 import json
+import mimetypes
 import os
+import posixpath
+import re
 import secrets
+import shutil
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
+import zipfile
 from collections import defaultdict
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -52,7 +59,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -61,17 +68,24 @@ _AUTH_LOCK = threading.Lock()
 
 MIME = {
     ".html": "text/html; charset=utf-8",
+    ".htm": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
     ".webp": "image/webp",
     ".ico": "image/x-icon",
+    ".woff": "font/woff",
     ".woff2": "font/woff2",
     ".txt": "text/plain; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
     ".csv": "text/csv; charset=utf-8",
+    ".zip": "application/zip",
 }
 
 # ── cache ────────────────────────────────────────────────────────────────────
@@ -2484,6 +2498,1304 @@ def prices_payload() -> Dict[str, Any]:
     }
 
 
+# ── plugin platform & timeseries ─────────────────────────────────────────────
+
+PLUGINS_ROOT = FRONTEND_ROOT / "plugins"
+PLUGINS_INSTALLED_DIR = PLUGINS_ROOT / "installed"
+PLUGINS_STORAGE_DIR = PLUGINS_ROOT / "storage"
+PLUGINS_REGISTRY_PATH = PLUGINS_ROOT / "registry.json"
+PLUGIN_EXAMPLES_DIR = FRONTEND_ROOT / "plugin-examples"
+PLUGIN_SKILL_PATH = FRONTEND_ROOT / "skills" / "mimo-plugin" / "SKILL.md"
+
+MAX_PLUGIN_ZIP_BYTES = 10 * 1024 * 1024  # 10 MB compressed
+MAX_PLUGIN_UNCOMPRESSED_BYTES = 20 * 1024 * 1024  # 20 MB uncompressed
+MAX_PLUGIN_FILES = 200
+MAX_PLUGIN_COUNT = 40
+MAX_STORAGE_KEYS = 200
+MAX_STORAGE_VALUE_BYTES = 64 * 1024
+
+PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-_]{1,63}$")
+PLUGIN_MODES = ("capsule", "orb", "window")
+PLUGIN_ANCHORS = ("bottom-right", "bottom-left", "top-right", "top-left")
+PLUGIN_PERMISSIONS = (
+    "stats:read",
+    "timeseries:read",
+    "prices:read",
+    "session:read",
+    "quota:read",
+    "storage:read",
+    "storage:write",
+)
+PLUGIN_DEFAULT_PERMISSIONS = (
+    "stats:read",
+    "timeseries:read",
+    "prices:read",
+    "session:read",
+    "storage:read",
+    "storage:write",
+)
+PLUGIN_ALLOWED_EXTS = {
+    ".md",
+    ".txt",
+    ".json",
+    ".html",
+    ".htm",
+    ".css",
+    ".js",
+    ".mjs",
+    ".svg",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".ico",
+    ".woff",
+    ".woff2",
+    ".csv",
+}
+PLUGIN_IGNORE_NAMES = {".ds_store", "thumbs.db", "desktop.ini", "__macosx"}
+PLUGIN_TIMESERIES_METRICS = (
+    "cost",
+    "tokens",
+    "turns",
+    "input",
+    "output",
+    "reasoning",
+    "cache_read",
+    "cache_write",
+    "tps",
+    "ttft_ms",
+)
+PLUGIN_TIMESERIES_GROUPS = ("day", "week", "month", "hour")
+
+_PLUGIN_LOCK = threading.Lock()
+
+
+def _ensure_plugin_dirs() -> None:
+    PLUGINS_INSTALLED_DIR.mkdir(parents=True, exist_ok=True)
+    PLUGINS_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _read_registry() -> Dict[str, Any]:
+    if not PLUGINS_REGISTRY_PATH.is_file():
+        return {"plugins": {}}
+    try:
+        raw = json.loads(PLUGINS_REGISTRY_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("plugins"), dict):
+            return raw
+    except Exception:
+        pass
+    return {"plugins": {}}
+
+
+def _write_registry(reg: Dict[str, Any]) -> None:
+    _ensure_plugin_dirs()
+    tmp = PLUGINS_REGISTRY_PATH.with_name(PLUGINS_REGISTRY_PATH.name + ".tmp")
+    tmp.write_text(json.dumps(reg, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, PLUGINS_REGISTRY_PATH)
+
+
+def _strip_yaml_comment(line: str) -> str:
+    in_single = False
+    in_double = False
+    for i, ch in enumerate(line):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            if i == 0 or line[i - 1].isspace():
+                return line[:i]
+    return line
+
+
+def _parse_yaml_scalar(raw: str) -> Any:
+    s = raw.strip()
+    if not s:
+        return ""
+    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+        return s[1:-1]
+    if s.startswith("[") and s.endswith("]"):
+        inner = s[1:-1].strip()
+        if not inner:
+            return []
+        return [_parse_yaml_scalar(x) for x in inner.split(",")]
+    low = s.lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    if low in ("null", "~"):
+        return None
+    try:
+        if re.fullmatch(r"-?\d+", s):
+            return int(s)
+        if re.fullmatch(r"-?\d+\.\d+", s):
+            return float(s)
+    except ValueError:
+        pass
+    return s
+
+
+def parse_skill_frontmatter(text: str) -> Tuple[Dict[str, Any], str]:
+    """零依赖解析 SKILL.md 的 YAML frontmatter（支持嵌套 map、列表、行内数组、基础标量）。"""
+    clean = text.lstrip("\ufeff")
+    lines = clean.splitlines()
+    if not lines or lines[0].strip() != "---":
+        raise ValueError("SKILL.md 缺少 YAML frontmatter（文件开头必须为 ---）")
+    end_idx = -1
+    for i in range(1, len(lines)):
+        if lines[i].strip() in ("---", "..."):
+            end_idx = i
+            break
+    if end_idx < 0:
+        raise ValueError("SKILL.md 的 YAML frontmatter 未正确闭合（缺少结尾 ---）")
+
+    raw_lines = lines[1:end_idx]
+    body = "\n".join(lines[end_idx + 1 :]).lstrip("\n")
+
+    # 预处理：去注释与空行，保留缩进
+    tokens: List[Tuple[int, str]] = []
+    for ln in raw_lines:
+        no_cmt = _strip_yaml_comment(ln).rstrip()
+        if not no_cmt.strip():
+            continue
+        indent = len(no_cmt) - len(no_cmt.lstrip(" "))
+        tokens.append((indent, no_cmt.strip()))
+
+    def _parse_block(idx: int, min_indent: int) -> Tuple[Any, int]:
+        if idx >= len(tokens):
+            return {}, idx
+        cur_indent, content = tokens[idx]
+        if cur_indent < min_indent:
+            return {}, idx
+
+        # 列表块
+        if content.startswith("- ") or content == "-":
+            arr: List[Any] = []
+            while idx < len(tokens):
+                ind, txt = tokens[idx]
+                if ind < cur_indent:
+                    break
+                if ind > cur_indent or not (txt.startswith("- ") or txt == "-"):
+                    break
+                item_raw = txt[1:].strip()
+                if not item_raw:
+                    idx += 1
+                    if idx < len(tokens) and tokens[idx][0] > ind:
+                        sub, idx = _parse_block(idx, ind + 1)
+                        arr.append(sub)
+                    else:
+                        arr.append(None)
+                elif re.match(r"^[^:\s][^:]*:(\s|$)", item_raw) and not (
+                    item_raw.startswith('"') or item_raw.startswith("'")
+                ):
+                    # 简易内联 map 项
+                    k, _, v = item_raw.partition(":")
+                    k = k.strip()
+                    v = v.strip()
+                    item_dict: Dict[str, Any] = {}
+                    if v:
+                        item_dict[k] = _parse_yaml_scalar(v)
+                        idx += 1
+                    else:
+                        idx += 1
+                        if idx < len(tokens) and tokens[idx][0] > ind + 2:
+                            sub, idx = _parse_block(idx, ind + 3)
+                            item_dict[k] = sub
+                        else:
+                            item_dict[k] = ""
+                    arr.append(item_dict)
+                else:
+                    arr.append(_parse_yaml_scalar(item_raw))
+                    idx += 1
+            return arr, idx
+
+        # 映射块
+        obj: Dict[str, Any] = {}
+        while idx < len(tokens):
+            ind, txt = tokens[idx]
+            if ind < cur_indent:
+                break
+            if ind > cur_indent:
+                # 容错跳过异常多余缩进
+                idx += 1
+                continue
+            if txt.startswith("- "):
+                break
+            if ":" not in txt:
+                idx += 1
+                continue
+            k, _, v = txt.partition(":")
+            key = k.strip().strip('"').strip("'")
+            val_raw = v.strip()
+            if val_raw in ("|", ">", "|-", ">-", "|+", ">+"):
+                # 简单折叠为单行字符串
+                idx += 1
+                collected: List[str] = []
+                while idx < len(tokens) and tokens[idx][0] > ind:
+                    collected.append(tokens[idx][1])
+                    idx += 1
+                obj[key] = ("\n" if val_raw.startswith("|") else " ").join(collected)
+            elif val_raw:
+                obj[key] = _parse_yaml_scalar(val_raw)
+                idx += 1
+            else:
+                idx += 1
+                if idx < len(tokens) and tokens[idx][0] > ind:
+                    sub, idx = _parse_block(idx, ind + 1)
+                    obj[key] = sub
+                else:
+                    obj[key] = {}
+        return obj, idx
+
+    data, _ = _parse_block(0, 0)
+    if not isinstance(data, dict):
+        raise ValueError("SKILL.md 的 YAML frontmatter 必须是键值对结构")
+    return data, body
+
+
+def _clamp_size_val(val: Any, default: Any, lo: int, hi: int, allow_auto: bool) -> Any:
+    if val is None or val == "":
+        return default
+    if allow_auto and isinstance(val, str) and val.strip().lower() == "auto":
+        return "auto"
+    try:
+        n = int(round(float(val)))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
+
+
+def _normalize_permissions(raw: Any) -> List[str]:
+    if not isinstance(raw, list) or not raw:
+        return list(PLUGIN_DEFAULT_PERMISSIONS)
+    out: List[str] = []
+    for item in raw:
+        p = str(item or "").strip()
+        if p in PLUGIN_PERMISSIONS and p not in out:
+            out.append(p)
+    return out or list(PLUGIN_DEFAULT_PERMISSIONS)
+
+
+def _normalize_default_position(raw: Any) -> Dict[str, Any]:
+    pos = raw if isinstance(raw, dict) else {}
+    anchor = str(pos.get("anchor") or "bottom-right").strip().lower()
+    if anchor not in PLUGIN_ANCHORS:
+        anchor = "bottom-right"
+    try:
+        ox = int(pos.get("offsetX", pos.get("offset_x", 18)))
+    except (TypeError, ValueError):
+        ox = 18
+    try:
+        oy = int(pos.get("offsetY", pos.get("offset_y", 20)))
+    except (TypeError, ValueError):
+        oy = 20
+    return {
+        "anchor": anchor,
+        "offsetX": max(0, min(400, ox)),
+        "offsetY": max(0, min(400, oy)),
+    }
+
+
+def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
+    """解析并校验插件目录（必须包含 SKILL.md，可选 manifest.json）。"""
+    skill_path = plugin_dir / "SKILL.md"
+    if not skill_path.is_file():
+        raise ValueError("插件包缺少必需的 SKILL.md 文件")
+
+    try:
+        skill_text = skill_path.read_text(encoding="utf-8")
+    except Exception as e:
+        raise ValueError(f"无法读取 SKILL.md：{e}")
+
+    try:
+        fm, skill_body = parse_skill_frontmatter(skill_text)
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError(f"SKILL.md frontmatter 解析失败：{e}")
+
+    # 可选 manifest.json 作为补充/覆盖
+    mf: Dict[str, Any] = {}
+    mf_path = plugin_dir / "manifest.json"
+    if mf_path.is_file():
+        try:
+            loaded = json.loads(mf_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                mf = loaded
+        except Exception as e:
+            raise ValueError(f"manifest.json 格式错误：{e}")
+
+    # metadata.mimo-plugin 优先于顶层 frontmatter，再回落到 manifest.json
+    meta = fm.get("metadata") if isinstance(fm.get("metadata"), dict) else {}
+    mp = meta.get("mimo-plugin") if isinstance(meta.get("mimo-plugin"), dict) else {}
+
+    def _pick(key: str, default: Any = None) -> Any:
+        if key in mp and mp[key] not in (None, ""):
+            return mp[key]
+        if key in fm and fm[key] not in (None, ""):
+            return fm[key]
+        if key in mf and mf[key] not in (None, ""):
+            return mf[key]
+        return default
+
+    pid = str(fm.get("name") or mf.get("name") or "").strip().lower()
+    if not pid or not PLUGIN_ID_RE.match(pid):
+        raise ValueError(
+            f"插件 name 无效（收到「{pid}」）：必须为 2–64 位小写字母/数字/短横线，如 cost-trend-curve"
+        )
+
+    description = str(fm.get("description") or mf.get("description") or "").strip()
+    if not description:
+        raise ValueError("SKILL.md 缺少 description 描述字段")
+
+    version = str(_pick("version", "1.0.0")).strip()[:32] or "1.0.0"
+    author = str(_pick("author", "")).strip()[:80]
+    license_str = str(fm.get("license") or mf.get("license") or "").strip()[:40]
+    display_name = str(_pick("display_name", _pick("title", pid))).strip()[:60] or pid
+    icon = str(_pick("icon", "🧩")).strip()[:16] or "🧩"
+
+    mode = str(_pick("mode", "capsule")).strip().lower()
+    if mode not in PLUGIN_MODES:
+        mode = "capsule"
+
+    entry = str(_pick("entry", "index.html")).strip().replace("\\", "/")
+    if not entry or entry.startswith("/") or ".." in entry.split("/") or ":" in entry:
+        raise ValueError(f"插件 entry 路径非法：{entry}")
+    entry_file = (plugin_dir / entry).resolve()
+    if not str(entry_file).startswith(str(plugin_dir.resolve())) or not entry_file.is_file():
+        raise ValueError(f"找不到插件入口文件：{entry}")
+
+    raw_size = _pick("size", {})
+    if not isinstance(raw_size, dict):
+        raw_size = {}
+    default_w = "auto" if mode in ("capsule", "orb") else 320
+    default_h = "auto" if mode == "capsule" else (64 if mode == "orb" else 200)
+    size = {
+        "width": _clamp_size_val(raw_size.get("width"), default_w, 44, 900, allow_auto=(mode != "window")),
+        "height": _clamp_size_val(raw_size.get("height"), default_h, 32, 720, allow_auto=(mode == "capsule")),
+    }
+
+    raw_exp = _pick("expanded_size", None)
+    expanded_size: Optional[Dict[str, int]] = None
+    if isinstance(raw_exp, dict) and raw_exp.get("width") and raw_exp.get("height"):
+        ew = _clamp_size_val(raw_exp.get("width"), 380, 220, 900, allow_auto=False)
+        eh = _clamp_size_val(raw_exp.get("height"), 240, 120, 720, allow_auto=False)
+        if isinstance(ew, int) and isinstance(eh, int):
+            expanded_size = {"width": ew, "height": eh}
+
+    permissions = _normalize_permissions(_pick("permissions", None))
+    default_position = _normalize_default_position(_pick("default_position", None))
+    expand_on_click = bool(_pick("expand_on_click", False)) and expanded_size is not None
+    try:
+        refresh_interval = int(_pick("refresh_interval", 15))
+    except (TypeError, ValueError):
+        refresh_interval = 15
+    refresh_interval = max(5, min(3600, refresh_interval))
+
+    # 统计包内文件列表
+    root_res = plugin_dir.resolve()
+    files: List[str] = []
+    total_bytes = 0
+    for p in sorted(plugin_dir.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(plugin_dir).as_posix()
+            files.append(rel)
+            try:
+                total_bytes += p.stat().st_size
+            except OSError:
+                pass
+
+    return {
+        "id": pid,
+        "name": pid,
+        "display_name": display_name,
+        "description": description,
+        "version": version,
+        "author": author,
+        "license": license_str,
+        "icon": icon,
+        "mode": mode,
+        "entry": entry,
+        "size": size,
+        "expanded_size": expanded_size,
+        "expand_on_click": expand_on_click,
+        "default_position": default_position,
+        "refresh_interval": refresh_interval,
+        "permissions": permissions,
+        "skill_body": skill_body[:20000],
+        "file_count": len(files),
+        "files": files[:100],
+        "total_bytes": total_bytes,
+        "dir": str(root_res),
+    }
+
+
+def _default_runtime_state(manifest: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "enabled": True,
+        "visible": True,
+        "collapsed": True,
+        "pinned": False,
+        "z_index": 10,
+        "position": None,  # None = 使用 default_position 自动避让摆放
+        "settings": {},
+        "installed_at": int(time.time() * 1000),
+        "updated_at": int(time.time() * 1000),
+    }
+
+
+def _safe_resolve_plugin_file(plugin_id: str, rel_path: str) -> Optional[Path]:
+    if not PLUGIN_ID_RE.match(plugin_id):
+        return None
+    plugin_dir = (PLUGINS_INSTALLED_DIR / plugin_id).resolve()
+    if not plugin_dir.is_dir():
+        return None
+    rel_clean = urllib.parse.unquote(rel_path or "").replace("\\", "/").lstrip("/")
+    if not rel_clean or "\x00" in rel_clean:
+        return None
+    parts = [p for p in rel_clean.split("/") if p and p != "."]
+    if not parts or any(p == ".." or p.startswith(".") or ":" in p for p in parts):
+        return None
+    target = (plugin_dir / Path(*parts)).resolve()
+    try:
+        target.relative_to(plugin_dir)
+    except ValueError:
+        return None
+    if not target.is_file():
+        return None
+    return target
+
+
+def _bundle_plugin_html(plugin_id: str, manifest: Dict[str, Any]) -> str:
+    """把入口 HTML 与本地相对 CSS/JS/小图片打包成可直接放进 sandbox iframe 的自包含 HTML。"""
+    plugin_dir = (PLUGINS_INSTALLED_DIR / plugin_id).resolve()
+    entry_path = (plugin_dir / manifest["entry"]).resolve()
+    html = entry_path.read_text(encoding="utf-8", errors="replace")
+    entry_dir = entry_path.parent
+
+    def _resolve_local_ref(ref: str) -> Optional[Path]:
+        ref_clean = ref.strip().split("?", 1)[0].split("#", 1)[0]
+        if not ref_clean or ref_clean.startswith(("http://", "https://", "//", "data:", "blob:", "/")):
+            return None
+        joined = (entry_dir / ref_clean).resolve()
+        try:
+            joined.relative_to(plugin_dir)
+        except ValueError:
+            return None
+        return joined if joined.is_file() else None
+
+    # 1. 内联本地相对 <link rel="stylesheet" href="...">
+    link_re = re.compile(
+        r'<link\b[^>]*rel=["\']stylesheet["\'][^>]*href=["\']([^"\']+)["\'][^>]*/?>|'
+        r'<link\b[^>]*href=["\']([^"\']+)["\'][^>]*rel=["\']stylesheet["\'][^>]*/?>',
+        re.IGNORECASE,
+    )
+
+    def _replace_link(m: re.Match) -> str:
+        href = m.group(1) or m.group(2) or ""
+        local = _resolve_local_ref(href)
+        if not local:
+            return m.group(0)
+        css_text = local.read_text(encoding="utf-8", errors="replace")
+        rel_label = local.relative_to(plugin_dir).as_posix()
+        return f'<style data-plugin-src="{rel_label}">\n{css_text}\n</style>'
+
+    html = link_re.sub(_replace_link, html)
+
+    # 2. 内联本地相对 <script src="..."></script>
+    script_re = re.compile(
+        r'<script\b([^>]*)src=["\']([^"\']+)["\']([^>]*)>\s*</script>',
+        re.IGNORECASE,
+    )
+
+    def _replace_script(m: re.Match) -> str:
+        before, src, after = m.group(1), m.group(2), m.group(3)
+        local = _resolve_local_ref(src)
+        if not local:
+            return m.group(0)
+        js_text = local.read_text(encoding="utf-8", errors="replace")
+        rel_label = local.relative_to(plugin_dir).as_posix()
+        attrs = f"{before}{after}"
+        type_m = re.search(r'type=["\']([^"\']+)["\']', attrs, re.IGNORECASE)
+        type_attr = f' type="{type_m.group(1)}"' if type_m else ""
+        return f'<script{type_attr} data-plugin-src="{rel_label}">\n{js_text}\n</script>'
+
+    html = script_re.sub(_replace_script, html)
+
+    # 3. 相对路径图片（<= 256KB）内联为 data URI，其余改写为 /plugin-assets/<id>/...
+    img_re = re.compile(r'(<img\b[^>]*\bsrc=["\'])([^"\']+)(["\'])', re.IGNORECASE)
+
+    def _replace_img(m: re.Match) -> str:
+        prefix, src, suffix = m.group(1), m.group(2), m.group(3)
+        local = _resolve_local_ref(src)
+        if not local:
+            return m.group(0)
+        data = local.read_bytes()
+        mime = MIME.get(local.suffix.lower()) or mimetypes.guess_type(local.name)[0] or "application/octet-stream"
+        if len(data) <= 256 * 1024 and mime.startswith("image/"):
+            b64 = base64.b64encode(data).decode("ascii")
+            return f"{prefix}data:{mime};base64,{b64}{suffix}"
+        rel_posix = local.relative_to(plugin_dir).as_posix()
+        quoted = "/".join(urllib.parse.quote(seg) for seg in rel_posix.split("/"))
+        return f"{prefix}/plugin-assets/{plugin_id}/{quoted}{suffix}"
+
+    html = img_re.sub(_replace_img, html)
+
+    # 4. 注入运行时桥 script + base href
+    base_tag = f'<base href="/plugin-assets/{plugin_id}/">'
+    sdk_tag = '<script src="/js/plugin-sdk.js"></script>'
+    inject = f"{base_tag}\n{sdk_tag}"
+
+    head_m = re.search(r"<head\b[^>]*>", html, re.IGNORECASE)
+    if head_m:
+        pos = head_m.end()
+        html = html[:pos] + "\n" + inject + "\n" + html[pos:]
+    else:
+        html = f'<!DOCTYPE html><html><head><meta charset="utf-8">{inject}</head><body>{html}</body></html>'
+
+    return html
+
+
+def _sanitize_zip_entries(zf: zipfile.ZipFile) -> List[Tuple[zipfile.ZipInfo, str]]:
+    """校验 ZIP 条目安全性（防 Zip-Slip / 符号链接 / 非法后缀 / 炸弹）并自动剥离单层顶层目录。"""
+    valid_raw: List[Tuple[zipfile.ZipInfo, str]] = []
+    total_uncompressed = 0
+
+    for info in zf.infolist():
+        name = info.filename.replace("\\", "/")
+        if not name or name.endswith("/"):
+            continue
+        parts = [p for p in name.split("/") if p and p != "."]
+        if not parts:
+            continue
+        # 忽略 macOS 打包杂物
+        if parts[0].lower() == "__macosx" or parts[-1].lower() in PLUGIN_IGNORE_NAMES:
+            continue
+        # 拒绝路径穿越、绝对路径、盘符、空字节、隐藏文件
+        if (
+            "\x00" in name
+            or name.startswith("/")
+            or name.startswith("\\")
+            or ":" in parts[0]
+            or any(p == ".." for p in parts)
+            or any(p.startswith(".") for p in parts)
+        ):
+            raise ValueError(f"插件压缩包包含不安全路径：{info.filename}")
+        # 拒绝符号链接
+        unix_mode = (info.external_attr >> 16) & 0o170000
+        if unix_mode == 0o120000:
+            raise ValueError(f"插件压缩包不允许包含符号链接：{info.filename}")
+        ext = Path(parts[-1]).suffix.lower()
+        if ext and ext not in PLUGIN_ALLOWED_EXTS:
+            raise ValueError(f"插件包含不支持的文件类型（{ext}）：{info.filename}")
+        total_uncompressed += int(info.file_size or 0)
+        if total_uncompressed > MAX_PLUGIN_UNCOMPRESSED_BYTES:
+            raise ValueError("插件解压后总大小超过 20 MB 上限")
+        if len(valid_raw) >= MAX_PLUGIN_FILES:
+            raise ValueError(f"插件文件数超过上限（最多 {MAX_PLUGIN_FILES} 个）")
+        valid_raw.append((info, "/".join(parts)))
+
+    if not valid_raw:
+        raise ValueError("压缩包为空")
+
+    # 检测是否所有文件都在同一个顶层目录里（如 cost-trend-curve/SKILL.md）
+    top_dirs = {rel.split("/", 1)[0] for _, rel in valid_raw if "/" in rel}
+    has_root_files = any("/" not in rel for _, rel in valid_raw)
+    if not has_root_files and len(top_dirs) == 1:
+        prefix = next(iter(top_dirs)) + "/"
+        valid_raw = [(info, rel[len(prefix) :]) for info, rel in valid_raw]
+
+    if not any(rel == "SKILL.md" for _, rel in valid_raw):
+        raise ValueError("插件压缩包根目录缺少 SKILL.md 文件")
+
+    return valid_raw
+
+
+def _install_from_dir(src_dir: Path, overwrite: bool = False, source: str = "zip") -> Tuple[Dict[str, Any], bool]:
+    """校验临时插件目录并原子安装到 plugins/installed/<id>。返回 (plugin_payload, created_new)。"""
+    manifest = parse_plugin_manifest(src_dir)
+    pid = manifest["id"]
+
+    with _PLUGIN_LOCK:
+        _ensure_plugin_dirs()
+        reg = _read_registry()
+        existing_dir = PLUGINS_INSTALLED_DIR / pid
+        exists = existing_dir.exists() or pid in reg["plugins"]
+        if exists and not overwrite:
+            raise FileExistsError(f"插件「{manifest['display_name']}」（{pid}）已存在")
+
+        installed_count = len([p for p in PLUGINS_INSTALLED_DIR.iterdir() if p.is_dir()])
+        if not exists and installed_count >= MAX_PLUGIN_COUNT:
+            raise ValueError(f"已安装插件数达到上限（{MAX_PLUGIN_COUNT} 个），请先卸载部分插件")
+
+        dest = PLUGINS_INSTALLED_DIR / pid
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(src_dir, dest)
+
+        prev_state = reg["plugins"].get(pid) if isinstance(reg["plugins"].get(pid), dict) else None
+        state = prev_state if prev_state else _default_runtime_state(manifest)
+        state["source"] = source
+        state["updated_at"] = int(time.time() * 1000)
+        reg["plugins"][pid] = state
+        _write_registry(reg)
+
+    return _merge_plugin_payload(pid, manifest, state), (not exists)
+
+
+def _merge_plugin_payload(pid: str, manifest: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
+    merged = dict(manifest)
+    merged["state"] = {
+        "enabled": bool(state.get("enabled", True)),
+        "visible": bool(state.get("visible", True)),
+        "collapsed": bool(state.get("collapsed", True)),
+        "pinned": bool(state.get("pinned", False)),
+        "z_index": int(state.get("z_index", 10)),
+        "position": state.get("position") if isinstance(state.get("position"), dict) else None,
+        "settings": state.get("settings") if isinstance(state.get("settings"), dict) else {},
+        "source": str(state.get("source", "zip")),
+        "installed_at": int(state.get("installed_at", 0)),
+        "updated_at": int(state.get("updated_at", 0)),
+    }
+    return merged
+
+
+def import_plugin_zip(
+    raw_bytes: bytes, filename: str = "", overwrite: bool = False
+) -> Tuple[Dict[str, Any], bool]:
+    if not raw_bytes:
+        raise ValueError("上传的插件压缩包为空")
+    if len(raw_bytes) > MAX_PLUGIN_ZIP_BYTES:
+        raise ValueError("插件压缩包超过 10 MB 上限")
+
+    _ensure_plugin_dirs()
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw_bytes))
+    except zipfile.BadZipFile:
+        raise ValueError("不是有效的 ZIP 压缩包文件")
+
+    with zf:
+        entries = _sanitize_zip_entries(zf)
+        tmp_dir = Path(tempfile.mkdtemp(prefix=".import_", dir=str(PLUGINS_ROOT)))
+        try:
+            for info, rel in entries:
+                out_path = (tmp_dir / Path(*rel.split("/"))).resolve()
+                try:
+                    out_path.relative_to(tmp_dir.resolve())
+                except ValueError:
+                    raise ValueError(f"解压目标越界：{rel}")
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(zf.read(info))
+            return _install_from_dir(tmp_dir, overwrite=overwrite, source="zip")
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def list_installed_plugins() -> List[Dict[str, Any]]:
+    with _PLUGIN_LOCK:
+        _ensure_plugin_dirs()
+        reg = _read_registry()
+        items: List[Dict[str, Any]] = []
+        for child in sorted(PLUGINS_INSTALLED_DIR.iterdir()):
+            if not child.is_dir() or child.name.startswith("."):
+                continue
+            try:
+                manifest = parse_plugin_manifest(child)
+            except Exception as e:
+                items.append(
+                    {
+                        "id": child.name,
+                        "name": child.name,
+                        "display_name": child.name,
+                        "description": f"插件解析异常：{e}",
+                        "version": "0.0.0",
+                        "author": "",
+                        "icon": "⚠️",
+                        "mode": "window",
+                        "entry": "index.html",
+                        "size": {"width": 300, "height": 160},
+                        "expanded_size": None,
+                        "expand_on_click": False,
+                        "default_position": _normalize_default_position(None),
+                        "permissions": [],
+                        "error": str(e),
+                        "state": reg["plugins"].get(child.name) or _default_runtime_state({"id": child.name}),
+                    }
+                )
+                continue
+            pid = manifest["id"]
+            st = reg["plugins"].get(pid)
+            if not isinstance(st, dict):
+                st = _default_runtime_state(manifest)
+                reg["plugins"][pid] = st
+                _write_registry(reg)
+            items.append(_merge_plugin_payload(pid, manifest, st))
+        return items
+
+
+def get_plugin_detail(plugin_id: str) -> Optional[Dict[str, Any]]:
+    if not PLUGIN_ID_RE.match(plugin_id):
+        return None
+    pdir = PLUGINS_INSTALLED_DIR / plugin_id
+    if not pdir.is_dir():
+        return None
+    manifest = parse_plugin_manifest(pdir)
+    with _PLUGIN_LOCK:
+        reg = _read_registry()
+        st = reg["plugins"].get(plugin_id) or _default_runtime_state(manifest)
+    return _merge_plugin_payload(plugin_id, manifest, st)
+
+
+def update_plugin_state(plugin_id: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if not PLUGIN_ID_RE.match(plugin_id):
+        return None
+    pdir = PLUGINS_INSTALLED_DIR / plugin_id
+    if not pdir.is_dir():
+        return None
+    manifest = parse_plugin_manifest(pdir)
+    with _PLUGIN_LOCK:
+        reg = _read_registry()
+        st = reg["plugins"].get(plugin_id)
+        if not isinstance(st, dict):
+            st = _default_runtime_state(manifest)
+            reg["plugins"][plugin_id] = st
+        for bool_k in ("enabled", "visible", "collapsed", "pinned"):
+            if bool_k in patch:
+                st[bool_k] = bool(patch[bool_k])
+        if "z_index" in patch:
+            try:
+                st["z_index"] = max(1, min(9999, int(patch["z_index"])))
+            except (TypeError, ValueError):
+                pass
+        if "position" in patch:
+            pos = patch["position"]
+            if pos is None:
+                st["position"] = None
+            elif isinstance(pos, dict):
+                clean_pos: Dict[str, Any] = {}
+                for k in ("x", "y", "right", "bottom"):
+                    if k in pos:
+                        try:
+                            clean_pos[k] = round(float(pos[k]), 1)
+                        except (TypeError, ValueError):
+                            pass
+                if clean_pos:
+                    st["position"] = clean_pos
+        if "settings" in patch and isinstance(patch["settings"], dict):
+            st["settings"] = patch["settings"]
+        st["updated_at"] = int(time.time() * 1000)
+        _write_registry(reg)
+        return _merge_plugin_payload(plugin_id, manifest, st)
+
+
+def uninstall_plugin(plugin_id: str) -> bool:
+    if not PLUGIN_ID_RE.match(plugin_id):
+        return False
+    pdir = PLUGINS_INSTALLED_DIR / plugin_id
+    sfile = PLUGINS_STORAGE_DIR / f"{plugin_id}.json"
+    if not pdir.exists():
+        return False
+    with _PLUGIN_LOCK:
+        if pdir.exists():
+            shutil.rmtree(pdir)
+        if sfile.exists():
+            try:
+                sfile.unlink()
+            except OSError:
+                pass
+        reg = _read_registry()
+        reg["plugins"].pop(plugin_id, None)
+        _write_registry(reg)
+    return True
+
+
+def plugin_storage_op(plugin_id: str, permissions: List[str], action: str, key: Any = None, value: Any = None) -> Dict[str, Any]:
+    if not PLUGIN_ID_RE.match(plugin_id) or not (PLUGINS_INSTALLED_DIR / plugin_id).is_dir():
+        return {"ok": False, "error": "插件不存在"}
+    _ensure_plugin_dirs()
+    sfile = PLUGINS_STORAGE_DIR / f"{plugin_id}.json"
+
+    def _load() -> Dict[str, Any]:
+        if not sfile.is_file():
+            return {}
+        try:
+            d = json.loads(sfile.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except Exception:
+            return {}
+
+    def _save(data: Dict[str, Any]) -> None:
+        tmp = sfile.with_name(sfile.name + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, sfile)
+
+    if action in ("get", "all") and "storage:read" not in permissions:
+        return {"ok": False, "error": "missing permission: storage:read"}
+    if action in ("set", "delete", "clear") and "storage:write" not in permissions:
+        return {"ok": False, "error": "missing permission: storage:write"}
+
+    with _PLUGIN_LOCK:
+        store = _load()
+        if action == "all":
+            return {"ok": True, "data": store}
+        if action == "get":
+            k = str(key or "")
+            return {"ok": True, "value": store.get(k, value)}
+        if action == "set":
+            k = str(key or "").strip()
+            if not k or len(k) > 80:
+                return {"ok": False, "error": "非法存储键名"}
+            if k not in store and len(store) >= MAX_STORAGE_KEYS:
+                return {"ok": False, "error": "存储键数量达到上限"}
+            encoded = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            if len(encoded) > MAX_STORAGE_VALUE_BYTES:
+                return {"ok": False, "error": "存储值过大（上限 64KB）"}
+            store[k] = value
+            _save(store)
+            return {"ok": True}
+        if action == "delete":
+            k = str(key or "")
+            store.pop(k, None)
+            _save(store)
+            return {"ok": True}
+        if action == "clear":
+            _save({})
+            return {"ok": True}
+        return {"ok": False, "error": "不支持的存储操作"}
+
+
+def export_plugin_dir_to_zip(dir_path: Path) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for p in sorted(dir_path.rglob("*")):
+            if not p.is_file():
+                continue
+            if p.name.startswith("."):
+                continue
+            rel = p.relative_to(dir_path).as_posix()
+            zf.write(p, arcname=f"{dir_path.name}/{rel}")
+    return buf.getvalue()
+
+
+def list_example_plugins() -> List[Dict[str, Any]]:
+    if not PLUGIN_EXAMPLES_DIR.is_dir():
+        return []
+    installed_ids = {p["id"] for p in list_installed_plugins()}
+    out: List[Dict[str, Any]] = []
+    for child in sorted(PLUGIN_EXAMPLES_DIR.iterdir()):
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        try:
+            mf = parse_plugin_manifest(child)
+        except Exception:
+            continue
+        mf["installed"] = mf["id"] in installed_ids
+        out.append(mf)
+    return out
+
+
+def get_plugin_skill_doc() -> Dict[str, Any]:
+    if not PLUGIN_SKILL_PATH.is_file():
+        return {"ok": False, "error": "未找到内置 SKILL.md 规范文件"}
+    text = PLUGIN_SKILL_PATH.read_text(encoding="utf-8")
+    meta: Dict[str, Any] = {}
+    body = text
+    try:
+        meta, body = parse_skill_frontmatter(text)
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "name": str(meta.get("name") or "mimo-token-plugin"),
+        "description": str(meta.get("description") or ""),
+        "content": text,
+        "updated_at": int(PLUGIN_SKILL_PATH.stat().st_mtime * 1000),
+    }
+
+
+def _parse_multipart_upload(content_type: str, raw_body: bytes) -> Tuple[bytes, Dict[str, str]]:
+    """纯标准库解析 multipart/form-data，提取 zip 文件与文本字段。"""
+    m = re.search(r'boundary=(?:"([^"]+)"|([^\s;]+))', content_type, re.IGNORECASE)
+    if not m:
+        raise ValueError("multipart/form-data 缺少 boundary")
+    boundary = (m.group(1) or m.group(2)).encode("utf-8")
+    delim = b"--" + boundary
+    chunks = raw_body.split(delim)
+    file_bytes = b""
+    fields: Dict[str, str] = {}
+
+    for chunk in chunks[1:]:
+        if chunk.startswith(b"--"):
+            break
+        if chunk.startswith(b"\r\n"):
+            chunk = chunk[2:]
+        if chunk.endswith(b"\r\n"):
+            chunk = chunk[:-2]
+        sep = chunk.find(b"\r\n\r\n")
+        if sep < 0:
+            continue
+        hdr_raw = chunk[:sep].decode("utf-8", errors="replace")
+        payload = chunk[sep + 4 :]
+        disp_m = re.search(r'Content-Disposition:[^\r\n]*', hdr_raw, re.IGNORECASE)
+        if not disp_m:
+            continue
+        disp = disp_m.group(0)
+        name_m = re.search(r'name="([^"]+)"', disp)
+        fname_m = re.search(r'filename="([^"]*)"', disp)
+        field_name = name_m.group(1) if name_m else ""
+        if fname_m or field_name in ("file", "zip", "plugin"):
+            file_bytes = payload
+        elif field_name:
+            fields[field_name] = payload.decode("utf-8", errors="replace").strip()
+
+    return file_bytes, fields
+
+
+def plugin_timeseries(qs: Dict[str, str]) -> Dict[str, Any]:
+    """供插件调用的高性能时间序列接口：支持按日/周/月/小时与多模型多曲线对比。"""
+    metric = (qs.get("metric") or "cost").strip().lower()
+    if metric not in PLUGIN_TIMESERIES_METRICS:
+        metric = "cost"
+    group = (qs.get("group") or "day").strip().lower()
+    if group not in PLUGIN_TIMESERIES_GROUPS:
+        group = "day"
+
+    days_raw = (qs.get("days") or ("30" if group != "month" else "180")).strip().lower()
+    days = range_days(days_raw)  # None = all
+    if days is None and days_raw not in ("all", "0", "*"):
+        days = 30
+
+    fill = (qs.get("fill", "1")).strip() not in ("0", "false", "no")
+    try:
+        limit = int(qs.get("limit", "8"))
+    except ValueError:
+        limit = 8
+    limit = max(0, min(50, limit))
+
+    model_filter_raw = (qs.get("models") or "").strip()
+    wanted_models = [x.strip() for x in model_filter_raw.split(",") if x.strip()] if model_filter_raw else []
+
+    start_date_s = (qs.get("start_date") or "").strip()
+    end_date_s = (qs.get("end_date") or "").strip()
+    now = datetime.now()
+
+    # 确定起止时间窗口
+    end_dt = now
+    if end_date_s:
+        try:
+            end_dt = datetime.strptime(end_date_s, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+        except ValueError:
+            pass
+    end_ms = int(end_dt.timestamp() * 1000) + 1000
+
+    if start_date_s:
+        try:
+            start_dt = datetime.strptime(start_date_s, "%Y-%m-%d")
+            since_ms = int(start_dt.timestamp() * 1000)
+        except ValueError:
+            since_ms = int((now - timedelta(days=days or 30)).timestamp() * 1000)
+    elif days is None:
+        since_ms = 0
+    elif days_raw in ("today", "1") and group == "hour":
+        start_dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        since_ms = int(start_dt.timestamp() * 1000)
+    else:
+        start_dt = (now - timedelta(days=max(1, days) - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        since_ms = int(start_dt.timestamp() * 1000)
+
+    cache_key = f"pts:{metric}:{group}:{days_raw}:{limit}:{int(fill)}:{model_filter_raw}:{start_date_s}:{end_date_s}"
+    hit = cache_get(cache_key)
+    if hit is not None:
+        return hit
+
+    load_prices()
+    all_items = load_full_items()
+    filtered = [
+        it
+        for it in all_items
+        if (since_ms <= 0 or it["time"] >= since_ms) and it["time"] < end_ms
+    ]
+
+    # 构建桶键函数
+    def _bucket_of(dt: datetime) -> Tuple[str, str]:
+        if group == "hour":
+            return f"{dt.hour:02d}", f"{dt.hour:02d}:00"
+        if group == "day":
+            return dt.strftime("%Y-%m-%d"), dt.strftime("%m-%d")
+        if group == "week":
+            mon = dt - timedelta(days=dt.weekday())
+            sun = mon + timedelta(days=6)
+            return mon.strftime("%Y-%m-%d"), f"{mon.month}/{mon.day:02d}–{sun.month}/{sun.day:02d}"
+        # month
+        return dt.strftime("%Y-%m"), f"{dt.year % 100:02d}/{dt.month:02d}"
+
+    def _new_slot() -> Dict[str, Any]:
+        return {
+            "tokens": 0,
+            "turns": 0,
+            "input": 0,
+            "output": 0,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write": 0,
+            "cost": 0.0,
+            "priced_n": 0,
+            "tps_vals": [],
+            "ttft_vals": [],
+        }
+
+    def _acc(slot: Dict[str, Any], it: Dict[str, Any]) -> None:
+        slot["tokens"] += it["total"]
+        slot["turns"] += 1
+        slot["input"] += it["input"]
+        slot["output"] += it["output"]
+        slot["reasoning"] += it["reasoning"]
+        slot["cache_read"] += it["cache_read"]
+        slot["cache_write"] += it["cache_write"]
+        slot["cost"] += it.get("cost") or 0.0
+        if it.get("priced"):
+            slot["priced_n"] += 1
+        bump_speed(slot, it)
+
+    def _extract(slot: Dict[str, Any], m: str) -> Optional[float]:
+        if m == "cost":
+            return round(slot["cost"], 6)
+        if m == "tokens":
+            return float(slot["tokens"])
+        if m == "turns":
+            return float(slot["turns"])
+        if m == "input":
+            return float(slot["input"])
+        if m == "output":
+            return float(slot["output"] + slot["reasoning"])
+        if m == "reasoning":
+            return float(slot["reasoning"])
+        if m == "cache_read":
+            return float(slot["cache_read"])
+        if m == "cache_write":
+            return float(slot["cache_write"])
+        if m == "tps":
+            med = _median(slot["tps_vals"])
+            return round(med, 1) if med is not None else None
+        if m == "ttft_ms":
+            med = _median(slot["ttft_vals"])
+            return round(med) if med is not None else None
+        return 0.0
+
+    def _fmt_metric(val: Optional[float], m: str, priced: bool = True) -> str:
+        if val is None:
+            return "—"
+        if m == "cost":
+            return format_money(val) if (priced or val > 0) else "—"
+        if m in ("tps",):
+            return f"{val:.1f} t/s"
+        if m == "ttft_ms":
+            return f"{int(round(val))}ms" if val < 1000 else f"{val / 1000:.1f}s"
+        return format_token_lx(val)
+
+    # 构建桶骨架（补零）
+    bucket_keys: List[Tuple[str, str]] = []
+    bucket_totals: Dict[str, Dict[str, Any]] = {}
+    bucket_models: Dict[str, Dict[str, Dict[str, Any]]] = defaultdict(dict)
+
+    if group == "hour":
+        for h in range(24):
+            k, lbl = f"{h:02d}", f"{h:02d}:00"
+            bucket_keys.append((k, lbl))
+            bucket_totals[k] = _new_slot()
+    elif fill:
+        ref_end = end_dt
+        if since_ms > 0:
+            ref_start = datetime.fromtimestamp(since_ms / 1000)
+        elif all_items:
+            ref_start = datetime.fromtimestamp(all_items[0]["time"] / 1000)
+        else:
+            ref_start = ref_end - timedelta(days=6)
+        # 防止跨度失控
+        if group == "day":
+            span = min(730, max(1, (ref_end.date() - ref_start.date()).days + 1))
+            s0 = ref_end - timedelta(days=span - 1)
+            for i in range(span):
+                d = s0 + timedelta(days=i)
+                k, lbl = _bucket_of(d)
+                bucket_keys.append((k, lbl))
+                bucket_totals[k] = _new_slot()
+        elif group == "week":
+            cur = ref_start - timedelta(days=ref_start.weekday())
+            end_mon = ref_end - timedelta(days=ref_end.weekday())
+            steps = 0
+            while cur <= end_mon and steps < 260:
+                k, lbl = _bucket_of(cur)
+                bucket_keys.append((k, lbl))
+                bucket_totals[k] = _new_slot()
+                cur += timedelta(days=7)
+                steps += 1
+        elif group == "month":
+            y, m = ref_start.year, ref_start.month
+            steps = 0
+            while (y, m) <= (ref_end.year, ref_end.month) and steps < 120:
+                k, lbl = _bucket_of(datetime(y, m, 1))
+                bucket_keys.append((k, lbl))
+                bucket_totals[k] = _new_slot()
+                m += 1
+                if m > 12:
+                    m = 1
+                    y += 1
+                steps += 1
+
+    model_totals: Dict[str, Dict[str, Any]] = {}
+    for it in filtered:
+        dt = datetime.fromtimestamp(it["time"] / 1000)
+        k, lbl = _bucket_of(dt)
+        if k not in bucket_totals:
+            bucket_keys.append((k, lbl))
+            bucket_totals[k] = _new_slot()
+        _acc(bucket_totals[k], it)
+        mid = it["model"] or "unknown"
+        mslot = bucket_models[k].setdefault(mid, _new_slot())
+        _acc(mslot, it)
+        mtot = model_totals.setdefault(mid, _new_slot())
+        _acc(mtot, it)
+
+    bucket_keys.sort(key=lambda x: x[0])
+
+    # 模型候选清单（按所选指标降序）
+    available_models: List[Dict[str, Any]] = []
+    for mid, st in model_totals.items():
+        pr = price_for("", mid)
+        available_models.append(
+            {
+                "model": mid,
+                "metric_total": _extract(st, metric) or 0.0,
+                "metric_fmt": _fmt_metric(_extract(st, metric), metric, bool(st["priced_n"])),
+                "cost": round(st["cost"], 6),
+                "cost_fmt": format_money(st["cost"]),
+                "tokens": st["tokens"],
+                "tokens_fmt": format_token_lx(st["tokens"]),
+                "turns": st["turns"],
+                "priced": pr is not None,
+                "unit_price": {
+                    "input": pr["input"],
+                    "output": pr["output"],
+                    "cache_read": pr["cache_read"],
+                    "cache_write": pr["cache_write"],
+                }
+                if pr
+                else None,
+            }
+        )
+    available_models.sort(key=lambda x: (-(x["metric_total"] or 0.0), -x["tokens"]))
+
+    # 确定返回的多模型序列
+    if wanted_models:
+        avail_map = {m["model"].lower(): m["model"] for m in available_models}
+        selected_models = [avail_map.get(w.lower(), w) for w in wanted_models]
+    elif limit == 0:
+        selected_models = [m["model"] for m in available_models]
+    else:
+        selected_models = [m["model"] for m in available_models[:limit]]
+
+    # 序列化 buckets
+    buckets_out: List[Dict[str, Any]] = []
+    for k, lbl in bucket_keys:
+        btot = bucket_totals[k]
+        bmodels: Dict[str, Any] = {}
+        for mid, ms in bucket_models[k].items():
+            if wanted_models and mid not in selected_models:
+                continue
+            bmodels[mid] = {
+                metric: _extract(ms, metric),
+                "cost": round(ms["cost"], 6),
+                "cost_fmt": format_money(ms["cost"]),
+                "tokens": ms["tokens"],
+                "turns": ms["turns"],
+                "priced": bool(ms["priced_n"]),
+            }
+        mv = _extract(btot, metric)
+        buckets_out.append(
+            {
+                "key": k,
+                "label": lbl,
+                "value": mv,
+                "value_fmt": _fmt_metric(mv, metric, bool(btot["priced_n"])),
+                "cost": round(btot["cost"], 6),
+                "cost_fmt": format_money(btot["cost"]),
+                "tokens": btot["tokens"],
+                "tokens_fmt": format_token_lx(btot["tokens"]),
+                "turns": btot["turns"],
+                "priced": bool(btot["priced_n"]),
+                "models": bmodels,
+            }
+        )
+
+    grand = _new_slot()
+    for btot in bucket_totals.values():
+        grand["tokens"] += btot["tokens"]
+        grand["turns"] += btot["turns"]
+        grand["input"] += btot["input"]
+        grand["output"] += btot["output"]
+        grand["reasoning"] += btot["reasoning"]
+        grand["cache_read"] += btot["cache_read"]
+        grand["cache_write"] += btot["cache_write"]
+        grand["cost"] += btot["cost"]
+        grand["priced_n"] += btot["priced_n"]
+        grand["tps_vals"].extend(btot["tps_vals"])
+        grand["ttft_vals"].extend(btot["ttft_vals"])
+
+    grand_val = _extract(grand, metric)
+
+    series_out: List[Dict[str, Any]] = []
+    for mid in selected_models:
+        mt = model_totals.get(mid) or _new_slot()
+        vals = []
+        vals_fmt = []
+        for b in buckets_out:
+            bm = b["models"].get(mid)
+            v = bm.get(metric) if bm else (None if metric in ("tps", "ttft_ms") else 0.0)
+            vals.append(v)
+            vals_fmt.append(_fmt_metric(v, metric, bool(mt["priced_n"])))
+        st_val = _extract(mt, metric)
+        series_out.append(
+            {
+                "model": mid,
+                "total": st_val,
+                "total_fmt": _fmt_metric(st_val, metric, bool(mt["priced_n"])),
+                "cost": round(mt["cost"], 6),
+                "cost_fmt": format_money(mt["cost"]),
+                "tokens": mt["tokens"],
+                "tokens_fmt": format_token_lx(mt["tokens"]),
+                "turns": mt["turns"],
+                "priced": bool(mt["priced_n"]),
+                "values": vals,
+                "values_fmt": vals_fmt,
+            }
+        )
+
+    result = {
+        "ok": True,
+        "metric": metric,
+        "group": group,
+        "days": days_raw,
+        "money": {**money_meta(), "unit": PRICE_UNIT, "configured": len(_PRICE_STATE["entries"])},
+        "total": grand_val,
+        "total_fmt": _fmt_metric(grand_val, metric, bool(grand["priced_n"])),
+        "total_cost": round(grand["cost"], 6),
+        "total_cost_fmt": format_money(grand["cost"]),
+        "total_tokens": grand["tokens"],
+        "total_tokens_fmt": format_token_lx(grand["tokens"]),
+        "total_turns": grand["turns"],
+        "buckets": buckets_out,
+        "series": series_out,
+        "available_models": available_models,
+        "generated_at": int(time.time() * 1000),
+    }
+    cache_set(cache_key, result)
+    return result
+
+
 def get_user_quota() -> Dict[str, Any]:
     """通过小米 SSO cookie 查询官方周配额（可选能力）。"""
     import shutil
@@ -2768,6 +4080,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        qs = dict(urllib.parse.parse_qsl(parsed.query))
         try:
             if path == "/api/login":
                 if not AUTH_ENABLED:
@@ -2868,6 +4181,130 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "saved": len(_PRICE_STATE["entries"])})
                 return
 
+            if path == "/api/plugins/import":
+                if not self._require_auth():
+                    self._json({"ok": False, "error": "unauthorized", "login": "/login"}, 401)
+                    return
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0 or length > MAX_PLUGIN_ZIP_BYTES + 1024 * 1024:
+                    self._json({"ok": False, "error": "上传文件为空或过大（上限 10 MB）"}, 400)
+                    return
+                raw_bytes = self.rfile.read(length)
+                ctype = (self.headers.get("Content-Type") or "").strip().lower()
+                overwrite = qs.get("overwrite", "0").lower() in ("1", "true", "yes")
+                filename = qs.get("filename", "")
+                try:
+                    if ctype.startswith("multipart/form-data"):
+                        file_bytes, fields = _parse_multipart_upload(self.headers.get("Content-Type") or "", raw_bytes)
+                        if fields.get("overwrite", "").lower() in ("1", "true", "yes"):
+                            overwrite = True
+                        plugin_obj, created = import_plugin_zip(file_bytes, filename=filename, overwrite=overwrite)
+                    elif ctype.startswith("application/json"):
+                        body = json.loads(raw_bytes.decode("utf-8"))
+                        if not isinstance(body, dict) or not body.get("zip_base64"):
+                            self._json({"ok": False, "error": "缺少 zip_base64 字段"}, 400)
+                            return
+                        overwrite = bool(body.get("overwrite", overwrite))
+                        file_bytes = base64.b64decode(body["zip_base64"])
+                        plugin_obj, created = import_plugin_zip(
+                            file_bytes, filename=str(body.get("filename") or ""), overwrite=overwrite
+                        )
+                    else:
+                        plugin_obj, created = import_plugin_zip(raw_bytes, filename=filename, overwrite=overwrite)
+                    self._json({"ok": True, "created": created, "plugin": plugin_obj})
+                except FileExistsError as e:
+                    self._json({"ok": False, "error": "already_exists", "message": str(e)}, 409)
+                except ValueError as e:
+                    self._json({"ok": False, "error": str(e)}, 400)
+                except Exception as e:
+                    self._json({"ok": False, "error": f"导入插件失败：{e}"}, 500)
+                return
+
+            if path.startswith("/api/plugins/examples/") and path.endswith("/install"):
+                if not self._require_auth():
+                    self._json({"ok": False, "error": "unauthorized", "login": "/login"}, 401)
+                    return
+                parts = path.strip("/").split("/")
+                if len(parts) != 5:
+                    self._json({"ok": False, "error": "not found"}, 404)
+                    return
+                ex_id = parts[3]
+                if not PLUGIN_ID_RE.match(ex_id):
+                    self._json({"ok": False, "error": "非法示例 ID"}, 400)
+                    return
+                ex_dir = (PLUGIN_EXAMPLES_DIR / ex_id).resolve()
+                if not str(ex_dir).startswith(str(PLUGIN_EXAMPLES_DIR.resolve())) or not ex_dir.is_dir():
+                    self._json({"ok": False, "error": "示例插件不存在"}, 404)
+                    return
+                overwrite = qs.get("overwrite", "0").lower() in ("1", "true", "yes")
+                try:
+                    plugin_obj, created = _install_from_dir(ex_dir, overwrite=overwrite, source="example")
+                    self._json({"ok": True, "created": created, "plugin": plugin_obj})
+                except FileExistsError as e:
+                    self._json({"ok": False, "error": "already_exists", "message": str(e)}, 409)
+                except ValueError as e:
+                    self._json({"ok": False, "error": str(e)}, 400)
+                return
+
+            if path.startswith("/api/plugins/"):
+                if not self._require_auth():
+                    self._json({"ok": False, "error": "unauthorized", "login": "/login"}, 401)
+                    return
+                parts = path.strip("/").split("/")
+                # /api/plugins/<id>/state
+                if len(parts) == 4 and parts[3] == "state":
+                    pid = parts[2]
+                    body = self._read_body_json()
+                    try:
+                        updated = update_plugin_state(pid, body)
+                    except ValueError as e:
+                        self._json({"ok": False, "error": str(e)}, 400)
+                        return
+                    if not updated:
+                        self._json({"ok": False, "error": "插件不存在"}, 404)
+                        return
+                    self._json({"ok": True, "plugin": updated})
+                    return
+                # /api/plugins/<id>/storage
+                if len(parts) == 4 and parts[3] == "storage":
+                    pid = parts[2]
+                    detail = get_plugin_detail(pid)
+                    if not detail:
+                        self._json({"ok": False, "error": "插件不存在"}, 404)
+                        return
+                    body = self._read_body_json()
+                    res = plugin_storage_op(
+                        pid,
+                        detail.get("permissions") or [],
+                        str(body.get("action") or ""),
+                        body.get("key"),
+                        body.get("value"),
+                    )
+                    self._json(res, 200 if res.get("ok") else 400)
+                    return
+
+            self._json({"ok": False, "error": "not found", "path": path}, 404)
+        except BrokenPipeError:
+            pass
+        except ConnectionResetError:
+            pass
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        try:
+            if not self._require_auth():
+                self._json({"ok": False, "error": "unauthorized", "login": "/login"}, 401)
+                return
+            if path.startswith("/api/plugins/"):
+                parts = path.strip("/").split("/")
+                if len(parts) == 3:
+                    pid = parts[2]
+                    if uninstall_plugin(pid):
+                        self._json({"ok": True, "id": pid})
+                    else:
+                        self._json({"ok": False, "error": "插件不存在"}, 404)
+                    return
             self._json({"ok": False, "error": "not found", "path": path}, 404)
         except BrokenPipeError:
             pass
@@ -2910,10 +4347,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _bytes_download(self, data: bytes, filename: str, content_type: str = "application/zip") -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)
@@ -2947,6 +4393,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._file(FRONTEND_ROOT / "index.html")
                 return
 
+            if path.startswith("/plugin-assets/"):
+                rest = path[len("/plugin-assets/") :]
+                pid, _, rel_asset = rest.partition("/")
+                target = _safe_resolve_plugin_file(pid, rel_asset)
+                if not target:
+                    self._json({"ok": False, "error": "not found"}, 404)
+                    return
+                self._file(target)
+                return
+
             if path == "/api/health" or path == "/api/status":
                 self._json(health_status())
                 return
@@ -2960,6 +4416,77 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     self._json({"ok": False, "error": str(e)}, 500)
                 return
+
+            if path == "/api/plugin/timeseries":
+                try:
+                    self._json(plugin_timeseries(qs))
+                except FileNotFoundError as e:
+                    self._json({"ok": False, "error": str(e)}, 503)
+                except Exception as e:
+                    self._json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if path == "/api/plugins" or path == "/api/plugins/":
+                self._json(
+                    {
+                        "ok": True,
+                        "version": VERSION,
+                        "plugins": list_installed_plugins(),
+                        "examples": list_example_plugins(),
+                        "permissions": list(PLUGIN_PERMISSIONS),
+                    }
+                )
+                return
+
+            if path == "/api/plugins/skill":
+                self._json(get_plugin_skill_doc())
+                return
+
+            if path == "/api/plugins/examples":
+                self._json({"ok": True, "examples": list_example_plugins()})
+                return
+
+            if path.startswith("/api/plugins/examples/") and path.endswith("/export.zip"):
+                parts = path.strip("/").split("/")
+                if len(parts) != 5 or not PLUGIN_ID_RE.match(parts[3]):
+                    self._json({"ok": False, "error": "not found"}, 404)
+                    return
+                ex_dir = (PLUGIN_EXAMPLES_DIR / parts[3]).resolve()
+                if not str(ex_dir).startswith(str(PLUGIN_EXAMPLES_DIR.resolve())) or not ex_dir.is_dir():
+                    self._json({"ok": False, "error": "not found"}, 404)
+                    return
+                data = export_plugin_dir_to_zip(ex_dir)
+                self._bytes_download(data, f"{parts[3]}.zip")
+                return
+
+            if path.startswith("/api/plugins/"):
+                parts = path.strip("/").split("/")
+                if len(parts) == 3:
+                    detail = get_plugin_detail(parts[2])
+                    if not detail:
+                        self._json({"ok": False, "error": "插件不存在"}, 404)
+                        return
+                    self._json({"ok": True, "plugin": detail})
+                    return
+                if len(parts) == 4 and parts[3] == "bundle":
+                    detail = get_plugin_detail(parts[2])
+                    if not detail:
+                        self._json({"ok": False, "error": "插件不存在"}, 404)
+                        return
+                    try:
+                        html = _bundle_plugin_html(parts[2], detail)
+                        self._json({"ok": True, "plugin": detail, "html": html})
+                    except Exception as e:
+                        self._json({"ok": False, "error": f"打包插件失败：{e}"}, 500)
+                    return
+                if len(parts) == 4 and parts[3] == "export.zip":
+                    pdir = PLUGINS_INSTALLED_DIR / parts[2]
+                    if not PLUGIN_ID_RE.match(parts[2]) or not pdir.is_dir():
+                        self._json({"ok": False, "error": "插件不存在"}, 404)
+                        return
+                    data = export_plugin_dir_to_zip(pdir)
+                    self._bytes_download(data, f"{parts[2]}.zip")
+                    return
 
             if path == "/api/session":
                 sid = qs.get("id", "")
@@ -3074,6 +4601,7 @@ def main() -> None:
 
     AUTH_ENABLED = not args.no_auth
     AUTH_PASSWORD = str(args.password or DEFAULT_PASSWORD)
+    _ensure_plugin_dirs()
 
     print("=" * 56)
     print("  Xiaomi MiMo Token Statistics")

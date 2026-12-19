@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>速度悬浮球</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; color: var(--text);
+      font-family: var(--font); font-size: 12px; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    #root { width: 100%; height: 100%; }
+    .orb {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative; cursor: pointer; user-select: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .orb-svg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      transform: rotate(-90deg);
+    }
+    .orb-val {
+      position: relative; z-index: 1;
+      font-size: 16px; font-weight: 800; letter-spacing: -0.03em; line-height: 1;
+    }
+    .orb-unit {
+      position: relative; z-index: 1;
+      font-size: 9.5px; font-weight: 600; color: var(--text-3); margin-top: 2px;
+    }
+
+    .panel {
+      height: 100%; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: grab; user-select: none;
+    }
+    .head:active { cursor: grabbing; }
+    .title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .chip {
+      font-size: 10.5px; font-weight: 600; color: var(--accent);
+      background: var(--accent-soft); padding: 2px 7px; border-radius: 999px;
+    }
+    .btn-sm {
+      height: 22px; padding: 0 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600;
+      color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border-subtle);
+    }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .kpi {
+      padding: 8px 10px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border-subtle);
+    }
+    .kpi-l { font-size: 10.5px; color: var(--text-3); font-weight: 600; }
+    .kpi-v { font-size: 17px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .kpi-v.accent { color: var(--accent); }
+    .kpi-m { font-size: 10px; color: var(--text-3); margin-top: 1px; }
+    .ranks { display: flex; flex-direction: column; gap: 5px; flex: 1; justify-content: center; }
+    .r-row { display: flex; flex-direction: column; gap: 2px; }
+    .r-top { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .r-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 175px; }
+    .r-val { font-weight: 700; color: var(--text-2); }
+    .r-bar { height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .r-fill { height: 100%; border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    const root = document.getElementById("root");
+    const COLORS = ["var(--accent)", "var(--blue)", "var(--cyan)"];
+    let expanded = false;
+    let range = "7";
+    let data = null;
+
+    function render() {
+      const t = data?.totals || {};
+      const hit = Math.max(0, Math.min(100, Number(t.cache_hit) || 0));
+      const tps = t.tps ? Number(t.tps).toFixed(0) : "—";
+      const tpsFull = t.tps ? `${Number(t.tps).toFixed(1)} t/s` : "—";
+
+      if (!expanded) {
+        const r = 28, c = 2 * Math.PI * r;
+        const dash = (hit / 100) * c;
+        root.innerHTML = `
+          <div class="orb">
+            <svg class="orb-svg" viewBox="0 0 66 66">
+              <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="3.2" />
+              <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--accent)" stroke-width="3.2"
+                stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" />
+            </svg>
+            <div class="orb-val">${tps}</div>
+            <div class="orb-unit">${hit}% 缓存</div>
+          </div>`;
+        return;
+      }
+
+      const fast = (data?.by_model || [])
+        .filter((m) => Number(m.tps) > 0)
+        .sort((a, b) => b.tps - a.tps)
+        .slice(0, 3);
+      const maxTps = Math.max(1, ...fast.map((m) => Number(m.tps) || 0));
+      const ranksHtml = fast.length
+        ? fast.map((m, i) => `
+            <div class="r-row">
+              <div class="r-top">
+                <span class="r-name">${m.model}</span>
+                <span class="r-val">${Number(m.tps).toFixed(1)} t/s</span>
+              </div>
+              <div class="r-bar"><div class="r-fill" style="width:${Math.round((m.tps / maxTps) * 100)}%;background:${COLORS[i % COLORS.length]}"></div></div>
+            </div>`).join("")
+        : `<div style="font-size:11px;color:var(--text-3);text-align:center">暂无有效速度采样</div>`;
+
+      root.innerHTML = `
+        <div class="panel">
+          <div class="head" data-drag-handle>
+            <div class="title">⚡ 速度监控 <span class="chip">${data?.range_label || range + "天"}</span></div>
+            <button type="button" class="btn-sm" id="btn-col">收起</button>
+          </div>
+          <div class="kpis">
+            <div class="kpi">
+              <div class="kpi-l">预估生成速度</div>
+              <div class="kpi-v accent">${tpsFull}</div>
+              <div class="kpi-m">${t.speed_n || 0} 次有效采样</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-l">首 token / 命中率</div>
+              <div class="kpi-v">${MimoPlugin.utils.formatMs(t.ttft_ms)}</div>
+              <div class="kpi-m">缓存命中 ${hit}%</div>
+            </div>
+          </div>
+          <div class="ranks">${ranksHtml}</div>
+        </div>`;
+
+      document.getElementById("btn-col")?.addEventListener("click", () => MimoPlugin.ui.collapse());
+    }
+
+    async function load() {
+      try {
+        const ov = await MimoPlugin.getOverview({ range });
+        if (ov?.ok) data = ov;
+      } catch (_) {}
+      render();
+    }
+
+    MimoPlugin.ready().then(async (ctx) => {
+      expanded = !!ctx.expanded;
+      const saved = await MimoPlugin.storage.get("range", ctx.range || "7");
+      if (["today", "7", "14", "30", "90", "all"].includes(saved)) range = saved;
+      render();
+      await load();
+      MimoPlugin.on("expand", ({ expanded: ex }) => { expanded = !!ex; render(); });
+      MimoPlugin.on("data:update", () => load());
+    });
+  </script>
+</body>
+</html>
