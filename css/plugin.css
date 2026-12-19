@@ -13,14 +13,12 @@
   position: fixed;
   box-sizing: border-box;
   pointer-events: auto;
-  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  /* 实心背景：backdrop-filter 会让内部 iframe 的合成表面变脏（白屏/错位）并让拖拽掉帧 */
+  background: var(--bg-elevated);
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
   box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.15),
-    0 2px 6px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 8px 20px rgba(0, 0, 0, 0.12),
+    0 1px 4px rgba(0, 0, 0, 0.05);
   transition:
     border-color 0.16s ease,
     box-shadow 0.16s ease;
@@ -28,11 +26,10 @@
 }
 
 html[data-theme="light"] .plugin-float {
-  background: color-mix(in srgb, #ffffff 88%, transparent);
+  background: #ffffff;
   box-shadow:
-    0 10px 28px rgba(15, 23, 42, 0.1),
-    0 2px 6px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    0 8px 20px rgba(15, 23, 42, 0.09),
+    0 1px 4px rgba(15, 23, 42, 0.04);
 }
 
 .plugin-float:hover {
@@ -52,14 +49,29 @@ html[data-theme="light"] .plugin-float:hover {
 .plugin-float.dragging {
   cursor: grabbing;
   border-color: var(--accent);
-  box-shadow:
-    0 20px 44px rgba(0, 0, 0, 0.28),
-    0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.18);
   transition: none !important;
 }
 
 .plugin-float.dragging .plugin-iframe {
   pointer-events: none;
+}
+
+/* 拖动期间关掉毛玻璃，减轻合成器负担 */
+.plugin-float.dragging .plugin-chrome {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+
+/* 拖动时接管指针的全屏透明遮罩，避免逐帧跨 iframe 通信 */
+.plugin-drag-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  background: transparent;
+  cursor: grabbing;
+  touch-action: none;
 }
 
 .plugin-mode-capsule {
@@ -499,13 +511,14 @@ html[data-theme="light"] .plugin-float:hover {
 .plug-item-actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .plug-icon-btn {
   width: 28px;
   height: 28px;
+  flex: 0 0 auto;
   border-radius: 7px;
   display: inline-grid;
   place-items: center;
@@ -529,8 +542,9 @@ html[data-theme="light"] .plugin-float:hover {
 .plug-sep {
   width: 1px;
   height: 16px;
+  flex: 0 0 auto;
   background: var(--border-subtle);
-  margin: 0 5px;
+  margin: 0 4px;
 }
 
 .plug-examples-grid {

@@ -16,6 +16,21 @@
   let dragStartX = 0;
   let dragStartY = 0;
   let expandToggleEligible = false;
+  let moveScheduled = false;
+  let lastMoveEvent = null;
+  let resetDragState = () => {};
+
+  // 基础兜底样式：避免插件未设置背景时 iframe 画布透出白底（用户看到的「白色卡片」）
+  (function injectBaseStyle() {
+    const css = ":where(html),:where(body){background:transparent;}:where(body){margin:0;}";
+    const add = () => {
+      const el = document.createElement("style");
+      el.textContent = css;
+      (document.head || document.documentElement).appendChild(el);
+    };
+    if (document.head) add();
+    else document.addEventListener("DOMContentLoaded", add, { once: true });
+  })();
 
   let resolveReady;
   const readyPromise = new Promise((resolve) => {
@@ -183,28 +198,23 @@
         if (isInteractiveTarget(target)) return;
 
         // 直接按住悬浮组件 / 悬浮窗面板任意非交互区域即可拖动，轻点（未拖超 5px）仍保留点击/展开交互
-        const canDrag = true;
-        const canToggleExpand = !!context?.expandOnClick;
-
-        isDragging = canDrag;
-        expandToggleEligible = canToggleExpand;
+        isDragging = true;
+        expandToggleEligible = !!context?.expandOnClick;
         dragMoved = false;
         dragStartX = ev.clientX;
         dragStartY = ev.clientY;
-
-        try {
-          target?.setPointerCapture?.(ev.pointerId);
-        } catch (_) {}
 
         post({
           type: "plugin:drag-start",
           clientX: ev.clientX,
           clientY: ev.clientY,
+          pointerId: ev.pointerId,
         });
       },
       true
     );
 
+    // 合批：一帧最多发一条消息，避免高刷鼠标产生上百条跨进程消息
     window.addEventListener(
       "pointermove",
       (ev) => {
@@ -213,12 +223,20 @@
           dragMoved = true;
         }
         if (!dragMoved) return;
-        post({
-          type: "plugin:drag-move",
-          dx: ev.clientX - dragStartX,
-          dy: ev.clientY - dragStartY,
-          clientX: ev.clientX,
-          clientY: ev.clientY,
+        lastMoveEvent = ev;
+        if (moveScheduled) return;
+        moveScheduled = true;
+        requestAnimationFrame(() => {
+          moveScheduled = false;
+          const e = lastMoveEvent;
+          if (!e || !isDragging || !dragMoved) return;
+          post({
+            type: "plugin:drag-move",
+            dx: e.clientX - dragStartX,
+            dy: e.clientY - dragStartY,
+            clientX: e.clientX,
+            clientY: e.clientY,
+          });
         });
       },
       true
@@ -244,6 +262,14 @@
     window.addEventListener("pointerup", finishDrag, true);
     window.addEventListener("pointercancel", finishDrag, true);
     window.addEventListener("blur", finishDrag, true);
+
+    // 拖动交由宿主遮罩接管后，iframe 收不到 pointerup，这里靠宿主事件复位状态
+    resetDragState = () => {
+      isDragging = false;
+      dragMoved = false;
+      expandToggleEligible = false;
+      lastMoveEvent = null;
+    };
   }
 
   window.addEventListener("message", (ev) => {
@@ -280,6 +306,8 @@
       if (evName === "theme:change" && payload) {
         if (context) context.theme = payload.theme;
         applyTheme(payload.theme, payload.vars);
+      } else if (evName === "drag" && payload) {
+        if (!payload.dragging) resetDragState();
       } else if (evName === "expand" && payload) {
         if (context) context.expanded = !!payload.expanded;
       } else if (evName === "data:update" && payload?.range && context) {
