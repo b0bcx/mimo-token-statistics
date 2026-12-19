@@ -154,7 +154,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.3.2"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.3.3"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");
@@ -1751,11 +1751,11 @@
     }
 
     // 会话用量表在选中日期时只统计那一天，而抽屉永远是整个会话，这里把口径写明白
-    const dayRow = (state.sessions || []).find((s) => s.id === id);
     const scopeDay = state.selectedDayDates.length === 1 ? state.selectedDayDates[0] : null;
 
     try {
-      const d = await fetchJSON(`/api/session?id=${encodeURIComponent(id)}`);
+      const url = `/api/session?id=${encodeURIComponent(id)}${scopeDay ? `&date=${encodeURIComponent(scopeDay)}` : ""}`;
+      const d = await fetchJSON(url);
       if (!d.ok) throw new Error(d.error || "加载失败");
       if (state.drawerId !== id) return;
       if (title) title.textContent = d.title || id;
@@ -1763,14 +1763,16 @@
       if (scope) {
         const created = d.first_req_label || "";
         const latest = d.last_req_label || "";
+        const day = d.day;
         const sentences = [
           created && latest
             ? created === latest
               ? `创建于 ${created}，至今`
               : `创建于 ${created}，至今 ${latest}`
             : "自创建至今的累计",
-          scopeDay && dayRow
-            ? `你点进来的那一天 ${scopeDay}：${formatTok(dayRow.tokens)} · ${exact(dayRow.turns)} 次 · ${escapeHtml(costLabel(dayRow))}`
+          // 当天没跑过这个会话就不显示这一句，避免出现「0 次」
+          day && day.turns
+            ? `你点进来的那一天 ${day.date}：${day.fmt} · ${exact(day.turns)} 次 · ${escapeHtml(costLabel(day))}`
             : "",
         ];
         scope.innerHTML = sentences

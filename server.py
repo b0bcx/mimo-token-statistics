@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -1738,8 +1738,8 @@ def aggregate(range_key: str) -> Dict[str, Any]:
     return result
 
 
-def session_detail(session_id: str) -> Dict[str, Any]:
-    cache_key = f"sess:{session_id}"
+def session_detail(session_id: str, day: Optional[str] = None) -> Dict[str, Any]:
+    cache_key = f"sess:{session_id}:{day or ''}"
     hit = cache_get(cache_key)
     if hit is not None:
         return hit
@@ -1781,6 +1781,7 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         }
     )
     gstat: Dict[str, Any] = {}
+    day_stat: Dict[str, Any] = {"tokens": 0, "turns": 0, "cost": 0.0, "priced": 0}
 
     for mid, raw, tcreated in rows:
         parsed = parse_tokens(raw["data"] if isinstance(raw, sqlite3.Row) else raw, int(tcreated or 0))
@@ -1788,6 +1789,12 @@ def session_detail(session_id: str) -> Dict[str, Any]:
             continue
         tc = parsed["msg_time"] or int(tcreated or 0)
         fill_speed(parsed, first_parts.get(mid))
+        if day and tc and day_key(tc) == day:
+            day_stat["tokens"] += parsed["total"]
+            day_stat["turns"] += 1
+            day_stat["cost"] += parsed.get("cost") or 0.0
+            if parsed.get("priced"):
+                day_stat["priced"] += 1
         totals["tokens"] += parsed["total"]
         totals["input"] += parsed["input"]
         totals["output"] += parsed["output"]
@@ -1849,6 +1856,18 @@ def session_detail(session_id: str) -> Dict[str, Any]:
             pack_mstat(mid, st, totals["tokens"])
             for mid, st in sorted(models.items(), key=lambda x: -x[1]["tokens"])
         ],
+        # 选中某一天时，顺带给出这个会话当天的用量（前端不再依赖会话列表里是否恰好在榜）
+        "day": {
+            "date": day,
+            "tokens": day_stat["tokens"],
+            "fmt": format_token_lx(day_stat["tokens"]),
+            "turns": day_stat["turns"],
+            "cost": round(day_stat["cost"], 6),
+            "cost_fmt": format_money(day_stat["cost"]),
+            "priced_n": day_stat["priced"],
+        }
+        if day
+        else None,
         "first_req": turns[0]["time"] if turns else 0,
         "last_req": turns[-1]["time"] if turns else 0,
         "first_req_label": turns[0]["time_label"][:11] if turns else "",
@@ -4650,7 +4669,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"ok": False, "error": "missing id"}, 400)
                     return
                 try:
-                    self._json(session_detail(sid))
+                    self._json(session_detail(sid, qs.get("date") or None))
                 except Exception as e:
                     self._json({"ok": False, "error": str(e)}, 500)
                 return
