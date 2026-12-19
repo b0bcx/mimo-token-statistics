@@ -2364,6 +2364,16 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   grid-template-columns: 1fr 1fr;
   gap: 4px 16px;
 }
+/* 指标网格：前两行各 2 格，末行 3 格（命中率 · 首 token · 会话） */
+.rank-detail-grid.metrics {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.rank-detail-grid.metrics > .mini-row {
+  grid-column: span 3;
+}
+.rank-detail-grid.metrics > .mini-row.trio {
+  grid-column: span 2;
+}
 .rank-detail-cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2448,6 +2458,9 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 @media (max-width: 900px) {
   .rank-detail-grid,
   .rank-detail-cols { grid-template-columns: 1fr; }
+  .rank-detail-grid.metrics { grid-template-columns: 1fr; }
+  .rank-detail-grid.metrics > .mini-row,
+  .rank-detail-grid.metrics > .mini-row.trio { grid-column: auto; }
   /* 中小屏弹窗：入/出/缓存与命中合并，避免四格过挤 */
   .dk.dk-io-desktop,
   .dk.dk-hit-desktop { display: none !important; }
