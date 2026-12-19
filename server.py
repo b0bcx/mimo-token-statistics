@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -1286,6 +1286,7 @@ def aggregate(range_key: str) -> Dict[str, Any]:
         hour_turns[hour] += 1
         hour_cost[hour] += it.get("cost") or 0.0
         bump_mstat(hour_models[hour][mid], it, t)
+        bump_speed(hour_models[hour][mid], it)
         bump_speed(hour_spd[hour], it)
         wd = datetime.fromtimestamp(it["time"] / 1000).weekday()
         wd_hour[wd][hour] += t

@@ -154,7 +154,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.3.1"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.3.2"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");
@@ -698,6 +698,17 @@
       .filter(Boolean);
   }
 
+  // 每日消耗 / 时段活跃展开后的模型行：和模型用量一样，把请求·速度·首字收成一行灰色小字
+  function modelRowSub(m) {
+    const turns = Number(m?.turns) || 0;
+    const tokens = Number(m?.tokens) || 0;
+    const parts = [];
+    if (turns) parts.push(`${exact(turns)} 次/${m.avg_fmt || formatTok(tokens / turns)}`);
+    if (Number(m?.tps) > 0) parts.push(formatTps(m.tps));
+    if (Number(m?.ttft_ms) > 0) parts.push(`首字 ${formatMs(m.ttft_ms)}`);
+    return parts.join(" · ");
+  }
+
   function modelDetailHoverHtml(d) {
     const tokens = Number(d.tokens) || 0;
     const share = Number(d.share) || 0;
@@ -778,9 +789,10 @@
       .map((m, i) =>
         rankRow({
           name: m.model,
-          meta: `${formatTok(m.tokens)} · ${m.share}%`,
+          meta: `${m.fmt || formatTok(m.tokens)} · ${costLabel(m)} · ${formatShare(m.share)}`,
           pct: m.share,
           fillClass: `model-${i % 4}`,
+          sub: modelRowSub(m),
           dataAttrs: modelHoverAttrs(m),
         })
       )
@@ -1277,9 +1289,10 @@
         const share = round1((s.tokens / sum) * 100);
         return rankRow({
           name: s.model,
-          meta: `${formatTok(s.tokens)} · ${share}%`,
+          meta: `${s.fmt || formatTok(s.tokens)} · ${costLabel(s)} · ${formatShare(share)}`,
           pct: share,
           fillClass: `model-${i % 4}`,
+          sub: modelRowSub({ ...s, share }),
           dataAttrs: modelHoverAttrs({ ...s, share }),
         });
       })
