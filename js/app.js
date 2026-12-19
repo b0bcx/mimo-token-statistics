@@ -206,7 +206,12 @@
     return obj.cost_fmt || money(obj.cost);
   }
 
-  // 行内速度：只保留生成速度，首字留给悬浮卡片
+  // 「预估速度 / 首字」的值：`130.4 t/s · 2.9s`，和悬浮卡片保持同一写法
+  function speedPair(obj) {
+    return `${formatTps(obj?.tps)} · ${formatMs(obj?.ttft_ms)}`;
+  }
+
+  // 进度条行里只放速度，首字留给详情
   function speedInline(obj) {
     const tps = Number(obj?.tps) || 0;
     return tps > 0 ? formatTps(tps) : "";
@@ -788,7 +793,7 @@
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${escapeHtml(payload.fmt || formatTok(payload.tokens))}</span><span class="ss-x">${exact(payload.tokens)}</span></div>
           <div class="ss-item"><span class="ss-l">预估费用 / 次均</span><span class="ss-v">${costWithAvg(payload)}</span></div>
-          <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(payload.tps)}</span></div>
+          <div class="ss-item"><span class="ss-l">预估速度 / 首字</span><span class="ss-v">${speedPair(payload)}</span></div>
           <div class="ss-item"><span class="ss-l">请求 / 次均</span><span class="ss-v">${exact(payload.turns)} 次/${payload.avg_fmt || formatTok(payload.turns ? payload.tokens / payload.turns : 0)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${payload.cache_hit ?? 0}%</span></div>
         </div>
@@ -1286,7 +1291,7 @@
         <div class="ss-row">
           <div class="ss-item"><span class="ss-l">消耗</span><span class="ss-v">${formatTok(h.tokens)}</span><span class="ss-x">${exact(h.tokens)}</span></div>
           <div class="ss-item"><span class="ss-l">预估费用 / 次均</span><span class="ss-v">${costWithAvg(h)}</span></div>
-          <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(h.tps)}</span></div>
+          <div class="ss-item"><span class="ss-l">预估速度 / 首字</span><span class="ss-v">${speedPair(h)}</span></div>
           <div class="ss-item"><span class="ss-l">请求 / 次均</span><span class="ss-v">${exact(h.turns)} 次/${h.avg_fmt || formatTok(h.turns ? h.tokens / h.turns : 0)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${h.cache_hit ?? 0}%</span></div>
         </div>
@@ -1444,9 +1449,8 @@
           <div class="mini-row"><span class="n">请求 / 次均</span><span class="v">${exact(turns)} 次/${m.avg_fmt || formatTok(turns ? m.tokens / turns : 0)}</span></div>
           <div class="mini-row"><span class="n">入/出/缓存</span><span class="v">${formatTok(m.input)} / ${formatTok(m.output)} / ${formatTok(m.cache)}</span></div>
           <div class="mini-row"><span class="n">预估费用 / 次均</span><span class="v">${costWithAvg(m)}</span></div>
-          <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(m.tps)}${m.speed_n ? ` · ${exact(m.speed_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">预估速度 / 首字</span><span class="v">${speedPair(m)}</span></div>
           <div class="mini-row"><span class="n">命中率</span><span class="v">${m.cache_hit}%</span></div>
-          <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(m.ttft_ms)}${m.ttft_n ? ` · ${exact(m.ttft_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">会话</span><span class="v">${m.sessions || 0}</span></div>
         </div>
         <div class="rank-detail-title">主要会话</div>
@@ -1512,9 +1516,8 @@
           <div class="mini-row"><span class="n">请求 / 次均</span><span class="v">${exact(turns)} 次/${p.avg_fmt || formatTok(turns ? p.tokens / turns : 0)}</span></div>
           <div class="mini-row"><span class="n">入/出/缓存</span><span class="v">${formatTok(p.input)} / ${formatTok(p.output)} / ${formatTok(p.cache)}</span></div>
           <div class="mini-row"><span class="n">预估费用 / 次均</span><span class="v">${costWithAvg(p)}</span></div>
-          <div class="mini-row"><span class="n">预估生成速度</span><span class="v">${formatTps(p.tps)}${p.speed_n ? ` · ${exact(p.speed_n)} 次采样` : ""}</span></div>
+          <div class="mini-row"><span class="n">预估速度 / 首字</span><span class="v">${speedPair(p)}</span></div>
           <div class="mini-row"><span class="n">命中率</span><span class="v">${p.cache_hit}%</span></div>
-          <div class="mini-row"><span class="n">首 token</span><span class="v">${formatMs(p.ttft_ms)}${p.ttft_n ? ` · ${exact(p.ttft_n)} 次采样` : ""}</span></div>
           <div class="mini-row"><span class="n">会话</span><span class="v">${p.sessions || 0}</span></div>
         </div>
         <div class="rank-detail-title">模型分布</div>
