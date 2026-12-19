@@ -47,7 +47,12 @@
     .btn-flat:hover { color: var(--text); background: var(--surface-3); }
 
     .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
-    .row { display: flex; flex-direction: column; gap: 3px; }
+    .row {
+      display: flex; flex-direction: column; gap: 3px;
+      margin: 0 -6px; padding: 3px 6px; border-radius: 9px;
+      transition: background 0.14s;
+    }
+    .row:hover { background: color-mix(in srgb, var(--surface-2) 62%, transparent); }
     .row-top {
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
       font-size: 11px; font-variant-numeric: tabular-nums;
@@ -153,9 +158,22 @@
         });
       }
 
+      let pendingRender = false;
+      document.addEventListener("mouseleave", () => {
+        if (pendingRender) {
+          pendingRender = false;
+          render();
+        }
+      });
+
       function render() {
         const sig = (expanded ? "1|" : "0|") + JSON.stringify(overview?.by_model || null);
         if (sig === lastSig) return;
+        // 鼠标停在面板上时先不重绘，避免 hover 状态被刷新冲掉
+        if (document.body.matches(":hover")) {
+          pendingRender = true;
+          return;
+        }
         lastSig = sig;
         if (expanded) renderWin();
         else renderPill();
@@ -172,7 +190,7 @@
       // 顶层就监听：host:init 还没回来时点开也不会漏事件
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
-        render();
+        render(true);
       });
 
       renderPill();

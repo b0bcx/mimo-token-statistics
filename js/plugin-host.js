@@ -204,6 +204,7 @@
     rec.shell.style.right = "auto";
     rec.shell.style.bottom = "auto";
     if (save) {
+      rec.userPlaced = true; // 位置由用户决定后，自动尺寸变化不再挪动它
       persistState(rec.manifest.id, { position: clamped });
     }
   }
@@ -1220,7 +1221,8 @@
           const prevW = rec.compactAutoSize?.w || parseFloat(rec.shell.style.width) || rec.shell.getBoundingClientRect().width;
           rec.shell.style.width = w + "px";
           rec.shell.style.height = h + "px";
-          if (rec.pos && Math.abs(prevW - w) > 1) {
+          // 位置由用户定过之后，宽度随数字变化刷新时不再补偿位移——那正是胶囊来回窜的原因
+          if (!rec.userPlaced && rec.pos && Math.abs(prevW - w) > 1) {
             const { vw } = getViewportMetrics();
             const wasRight = rec.pos.x + prevW / 2 > vw / 2;
             const nextX = wasRight ? rec.pos.x + (prevW - w) : rec.pos.x;

@@ -68,7 +68,8 @@
     }
     .bar.now { background: var(--accent); }
     .bar.peak { background: var(--red); }
-    .bar-col:hover .bar { background: var(--accent); }
+    .bar-col:hover .bar { background: var(--accent); transform: scaleX(1.08); }
+    .bar-col:hover .bar-x { color: var(--text-2); }
     .bar-x { font-size: 8.5px; color: var(--text-3); height: 10px; }
 
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -76,7 +77,9 @@
       padding: 6px 8px; border-radius: 9px;
       background: color-mix(in srgb, var(--surface-2) 56%, transparent);
       display: flex; flex-direction: column; gap: 2px;
+      transition: background 0.14s, transform 0.14s;
     }
+    .stat:hover { background: color-mix(in srgb, var(--surface-2) 85%, transparent); transform: translateY(-1px); }
     .stat-l { font-size: 9.5px; color: var(--text-3); font-weight: 550; }
     .stat-v {
       font-size: 12px; font-weight: 700; color: var(--text);
@@ -215,9 +218,22 @@
         });
       }
 
+      let pendingRender = false;
+      document.addEventListener("mouseleave", () => {
+        if (pendingRender) {
+          pendingRender = false;
+          render();
+        }
+      });
+
       function render(force = false) {
         const sig = (expanded ? "1|" : "0|") + JSON.stringify(today) + "|" + JSON.stringify(days) + "|" + JSON.stringify(overview?.totals || null);
         if (!force && sig === lastSig) return;
+        // 鼠标正停在上面时不重绘：刷新会把 hover 状态和正在看的数值一起冲掉
+        if (!force && document.body.matches(":hover")) {
+          pendingRender = true;
+          return;
+        }
         lastSig = sig;
         if (expanded) renderWin();
         else renderPill();
@@ -243,7 +259,7 @@
       // 顶层就监听：host:init 还没回来时点开也不会漏事件
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
-        render();
+        render(true);
       });
 
       renderPill();

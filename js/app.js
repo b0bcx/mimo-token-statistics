@@ -3727,6 +3727,12 @@
         }
       }
       if (e.target.matches("input, textarea, select")) return;
+      // 刷新是全局动作：弹窗、抽屉、二级菜单打开时按 R 也应该拉一次数据
+      if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        refreshAll();
+        return;
+      }
       // 面板/抽屉打开时不再响应全局快捷键：焦点没落在输入框时按数字键，原本会悄悄切换时间范围
       if ($("#settings-modal")?.classList.contains("open")) return;
       if ($("#drawer")?.classList.contains("open")) return;
@@ -3738,7 +3744,6 @@
           renderProjects(currentRankProjects());
         } else closeDayDetail();
       }
-      if (e.key === "r" || e.key === "R") refreshAll();
       const map = { "1": "today", "2": "7", "3": "14", "4": "30", "5": "90", "6": "all" };
       if (map[e.key]) setRange(map[e.key]);
     });

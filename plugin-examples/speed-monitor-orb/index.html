@@ -71,7 +71,9 @@
       padding: 8px 10px; border-radius: 10px;
       background: color-mix(in srgb, var(--surface-2) 56%, transparent);
       display: flex; flex-direction: column; gap: 2px;
+      transition: background 0.14s;
     }
+    .metric:hover { background: color-mix(in srgb, var(--surface-2) 85%, transparent); }
     .m-lbl { font-size: 10px; color: var(--text-3); font-weight: 550; }
     .m-val {
       font-size: 17px; font-weight: 750; letter-spacing: -0.025em;
@@ -92,7 +94,12 @@
       display: flex; flex-direction: column; gap: 5px;
       flex: 1; justify-content: center; min-height: 44px;
     }
-    .row { display: flex; flex-direction: column; gap: 3px; }
+    .row {
+      display: flex; flex-direction: column; gap: 3px;
+      margin: 0 -6px; padding: 3px 6px; border-radius: 9px;
+      transition: background 0.14s;
+    }
+    .row:hover { background: color-mix(in srgb, var(--surface-2) 62%, transparent); }
     .row-top {
       display: flex; align-items: baseline; justify-content: space-between;
       gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums;
@@ -244,10 +251,22 @@
     }
 
     let lastSig = "";
+    let pendingRender = false;
+    document.addEventListener("mouseleave", () => {
+      if (pendingRender) {
+        pendingRender = false;
+        render();
+      }
+    });
     function render() {
       // 数据没变就不重建 DOM：轮询刷新时不再打断 hover 和展开面板
       const sig = (expanded ? "1|" : "0|") + JSON.stringify(data);
       if (sig === lastSig) return;
+      // 鼠标停在面板上时先不重绘，免得 hover 状态被刷新冲掉
+      if (document.body.matches(":hover")) {
+        pendingRender = true;
+        return;
+      }
       lastSig = sig;
       if (expanded) renderPanel();
       else renderOrb();
@@ -285,7 +304,7 @@
       await load();
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
-        render();
+        render(true);
       });
       MimoPlugin.on("data:update", () => load());
       setInterval(() => {
