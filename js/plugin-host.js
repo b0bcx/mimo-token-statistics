@@ -685,7 +685,15 @@
 
     chrome.querySelector(".pc-btn-hide")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      setVisible(id, false);
+      unmountPlugin(id);
+      fetch(`/api/plugins/${encodeURIComponent(id)}/state`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      }).catch(() => {});
+      // 通知插件列表同步刷新（如设置面板已打开）
+      document.dispatchEvent(new CustomEvent("mimo:plugins-changed"));
     });
 
     iframe.addEventListener("load", () => {
@@ -710,24 +718,6 @@
     rec.iframeDrag?.end();
     rec.shell.remove();
     mounted.delete(id);
-  }
-
-  function setVisible(id, visible) {
-    const rec = mounted.get(id);
-    if (!rec) return;
-    rec.visible = !!visible;
-    rec.shell.hidden = !rec.visible;
-    sendEvent(rec, "visible", { visible: rec.visible });
-    persistState(id, { visible: rec.visible });
-  }
-
-  function resetPosition(id) {
-    const rec = mounted.get(id);
-    if (!rec) return;
-    persistState(id, { position: null });
-    rec.pos = null;
-    rec.manifest.state = { ...(rec.manifest.state || {}), position: null };
-    requestAnimationFrame(() => computeDefaultPosition(rec));
   }
 
   async function loadAndMountPlugin(pluginSummary) {
@@ -770,11 +760,8 @@
           await loadAndMountPlugin(summary);
         } else {
           existing.manifest.state = summary.state;
-          const vis = summary.state?.visible !== false;
-          if (existing.visible !== vis) {
-            existing.visible = vis;
-            existing.shell.hidden = !vis;
-          }
+          existing.visible = true;
+          existing.shell.hidden = false;
           const pin = !!summary.state?.pinned;
           if (existing.pinned !== pin) {
             existing.pinned = pin;
@@ -884,10 +871,7 @@
         rec.iframeDrag?.move(msg.clientX || 0, msg.clientY || 0);
         break;
       case "plugin:drag-end":
-        if (msg.moved) rec.iframeDrag?.end();
-        else {
-          rec.iframeDrag?.end();
-        }
+        rec.iframeDrag?.end();
         break;
       case "plugin:error":
         rec.errOverlay.textContent = `插件异常：${msg.message}`;
@@ -926,8 +910,6 @@
         .catch(() => {});
     },
     removePlugin: unmountPlugin,
-    setVisible,
-    resetPosition,
     broadcastTheme,
     broadcastData,
     toast,

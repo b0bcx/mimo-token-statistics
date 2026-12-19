@@ -431,32 +431,26 @@
       <!-- Tab 2: 重构后的高级模型价格配置 -->
       <div class="set-pane" id="set-pane-pricing" data-set-pane="pricing" hidden>
         <div class="set-card" id="price-card" style="padding:14px 16px 16px">
-          <div class="price-overview">
-            <div class="price-stat-box">
-              <span class="price-stat-lbl">已配价模型</span>
-              <div class="price-stat-val" id="price-stat-count">—</div>
-              <span class="price-stat-sub" id="price-stat-cov">每 100 万 tokens 计价</span>
-            </div>
-            <div class="price-stat-box">
-              <span class="price-stat-lbl">结算币种</span>
-              <div class="price-cur-row">
-                <select id="price-currency" class="select set-select" aria-label="币种">
-                  <option value="CNY">CNY ¥</option>
-                  <option value="USD">USD $</option>
-                  <option value="EUR">EUR €</option>
-                  <option value="JPY">JPY JP¥</option>
-                  <option value="HKD">HK$ HK$</option>
-                </select>
-                <span class="price-stat-sub">/ 1M tokens</span>
-              </div>
-            </div>
-            <div class="price-stat-box">
-              <span class="price-stat-lbl">未配价模型</span>
-              <div class="price-stat-val" id="price-unpriced-count">—</div>
-              <button type="button" class="price-cov-pill" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里">
+          <div class="price-summary-bar">
+            <div class="price-summary-left">
+              <span class="price-sum-item">已配价 <strong id="price-stat-count">0</strong> 条</span>
+              <span class="price-sum-dot" aria-hidden="true"></span>
+              <span class="price-sum-item">谷时规则 <strong id="price-cnt-profiles">0</strong> 个</span>
+              <button type="button" class="price-cov-pill" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里" hidden>
                 补齐未配价
               </button>
             </div>
+            <label class="price-cur-inline">
+              <span>币种</span>
+              <select id="price-currency" class="select set-select" aria-label="币种">
+                <option value="CNY">CNY ¥</option>
+                <option value="USD">USD $</option>
+                <option value="EUR">EUR €</option>
+                <option value="JPY">JPY JP¥</option>
+                <option value="HKD">HK$ HK$</option>
+              </select>
+              <span class="price-unit-tag">/ 1M tokens</span>
+            </label>
           </div>
 
           <div class="price-subnav">
@@ -467,7 +461,6 @@
               </button>
               <button type="button" class="price-sub-btn" data-price-view="profiles" role="tab" aria-selected="false">
                 <span>🌙 谷时折扣规则</span>
-                <span class="price-sub-cnt" id="price-cnt-profiles">0</span>
               </button>
             </div>
 

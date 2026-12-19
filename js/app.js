@@ -2138,24 +2138,16 @@
     if (cntP) cntP.textContent = String(nProfiles);
 
     const statCnt = $("#price-stat-count");
-    if (statCnt) statCnt.innerHTML = `${nEntries} <span style="font-size:11px;font-weight:500;color:var(--text-3)">条</span>`;
-
-    const statCov = $("#price-stat-cov");
-    if (statCov) statCov.textContent = nProfiles ? `关联 ${nProfiles} 个谷时规则` : "每 100 万 tokens 计价";
+    if (statCnt) statCnt.textContent = String(nEntries);
 
     const un = priceState.unpriced.length;
-    const unCnt = $("#price-unpriced-count");
     const unpricedBtn = $("#price-add-unpriced");
-    if (un > 0) {
-      if (unCnt) unCnt.innerHTML = `${un} <span style="font-size:11px;font-weight:500;color:var(--text-3)">个</span>`;
-      if (unpricedBtn) {
+    if (unpricedBtn) {
+      if (un > 0) {
         unpricedBtn.hidden = false;
-        unpricedBtn.textContent = "补齐未配价";
+        unpricedBtn.textContent = `未配价 ${un} 个 · 补齐`;
         unpricedBtn.disabled = false;
-      }
-    } else {
-      if (unCnt) unCnt.textContent = "0 个";
-      if (unpricedBtn) {
+      } else {
         unpricedBtn.hidden = true;
         unpricedBtn.disabled = true;
       }
@@ -2592,14 +2584,11 @@
       badge.textContent = String(activeCount);
       badge.hidden = activeCount <= 0;
     }
-    $("#btn-settings")?.classList.toggle("has-plugins", activeCount > 0);
   }
 
-  const SVG_EYE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
-  const SVG_EYE_OFF = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
-  const SVG_FILE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`;
-  const SVG_DOWNLOAD = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
-  const SVG_TRASH = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+  const SVG_DOWNLOAD = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+  const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+  const PLUG_DEFAULT_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/></svg>`;
   const PLUG_EX_ICONS = {
     "cost-trend-curve": `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
     "speed-monitor-orb": `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`,
@@ -2622,32 +2611,20 @@
       .map((p) => {
         const st = p.state || {};
         const enabled = !p.error && st.enabled !== false;
-        const visible = enabled && st.visible !== false;
-        const perms = (p.permissions || [])
-          .map((perm) => `<span class="perm-chip">${escapeHtml(perm)}</span>`)
-          .join("");
+        const icSvg = PLUG_EX_ICONS[p.id] || PLUG_DEFAULT_SVG;
+        const metaParts = [modeLabel(p), `v${p.version || "1.0.0"}`];
+        if (p.error) metaParts.push("解析异常");
         return `
           <div class="plug-item${enabled ? "" : " is-disabled"}" data-pid="${escapeHtml(p.id)}">
-            <div class="plug-item-icon">${escapeHtml(p.icon || "◫")}</div>
+            <div class="plug-item-icon">${icSvg}</div>
             <div class="plug-item-body">
               <div class="plug-item-top">
                 <span class="plug-item-name">${escapeHtml(p.display_name || p.id)}</span>
-                <span class="plug-tag mode">${escapeHtml(modeLabel(p))}</span>
-                <span class="plug-tag ver">v${escapeHtml(p.version || "1.0.0")}</span>
-                ${p.error ? `<span class="plug-tag err">异常</span>` : ""}
+                <span class="plug-item-meta">${escapeHtml(metaParts.join(" · "))}</span>
               </div>
               <p class="plug-item-desc" title="${escapeHtml(p.description || "")}">${escapeHtml(p.description || p.id)}</p>
-              ${perms ? `<div class="plug-item-perms">${perms}</div>` : ""}
             </div>
             <div class="plug-item-actions">
-              ${
-                enabled
-                  ? `<button type="button" class="plug-icon-btn${visible ? " active" : ""}" data-act="toggle-vis" title="${visible ? "隐藏悬浮组件" : "显示悬浮组件"}" aria-label="${visible ? "隐藏" : "显示"}">
-                      ${visible ? SVG_EYE : SVG_EYE_OFF}
-                    </button>`
-                  : ""
-              }
-              <button type="button" class="plug-icon-btn" data-act="view-skill" title="查看插件配置" aria-label="查看配置">${SVG_FILE}</button>
               <button type="button" class="plug-icon-btn" data-act="export" title="导出 .zip" aria-label="导出">${SVG_DOWNLOAD}</button>
               <button type="button" class="plug-icon-btn danger" data-act="uninstall" title="卸载插件" aria-label="卸载">${SVG_TRASH}</button>
               <span class="plug-sep" aria-hidden="true"></span>
@@ -3106,51 +3083,6 @@
       if (!p) return;
 
       const act = e.target.closest("[data-act]")?.dataset.act;
-      if (act === "toggle-vis") {
-        const next = !(p.state?.visible !== false);
-        window.MimoPluginHost?.setVisible(pid, next);
-        p.state = { ...(p.state || {}), visible: next };
-        renderPluginInstalled();
-        return;
-      }
-      if (act === "view-skill") {
-        try {
-          const d = await fetchJSON(`/api/plugins/${encodeURIComponent(pid)}`);
-          const box = $("#plug-skill-preview");
-          const code = $("#plug-skill-code");
-          const title = $("#plug-skill-preview-title");
-          const plug = d.plugin || {};
-          if (box && code) {
-            box.hidden = false;
-            box.dataset.mode = "plugin";
-            if (title) title.textContent = `${pid}/${plug.has_manifest_json ? "manifest.json" : "SKILL.md"}`;
-            if (plug.has_manifest_json) {
-              const clean = {
-                name: plug.name,
-                display_name: plug.display_name,
-                description: plug.description,
-                version: plug.version,
-                author: plug.author,
-                icon: plug.icon,
-                mode: plug.mode,
-                entry: plug.entry,
-                size: plug.size,
-                expanded_size: plug.expanded_size,
-                expand_on_click: plug.expand_on_click,
-                default_position: plug.default_position,
-                permissions: plug.permissions,
-              };
-              code.textContent = JSON.stringify(clean, null, 2);
-            } else {
-              code.textContent = plug.skill_body || "（无可用配置说明）";
-            }
-            box.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          }
-        } catch (err) {
-          setPluginMsg("读取插件配置失败：" + err.message, "err");
-        }
-        return;
-      }
       if (act === "export") {
         window.open(`/api/plugins/${encodeURIComponent(pid)}/export.zip`, "_blank");
         return;
@@ -3585,6 +3517,9 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) loadOverview();
+    });
+    document.addEventListener("mimo:plugins-changed", () => {
+      loadPluginsHub(false);
     });
   }
 
