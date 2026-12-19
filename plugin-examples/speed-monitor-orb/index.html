@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <title>速度悬浮球</title>
+  <title>实时速度悬浮球</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -19,134 +19,248 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       position: relative; cursor: grab; user-select: none;
       font-variant-numeric: tabular-nums;
-      -webkit-user-drag: none;
     }
     .orb:active { cursor: grabbing; }
     .orb-svg {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      transform: rotate(-90deg);
+      transform: rotate(-90deg); pointer-events: none;
+    }
+    .orb-dot {
+      position: absolute; top: 8px; right: 8px;
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--text-3); opacity: 0.45;
       pointer-events: none;
+    }
+    .orb-dot.live {
+      background: var(--green);
+      opacity: 1;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 22%, transparent);
+    }
+    .orb-dot.recent {
+      background: var(--accent);
+      opacity: 0.95;
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
     .orb-val {
       position: relative; z-index: 1;
-      font-size: 16px; font-weight: 800; letter-spacing: -0.03em; line-height: 1;
+      font-size: 17px; font-weight: 750; letter-spacing: -0.03em; line-height: 1;
       pointer-events: none;
     }
     .orb-unit {
       position: relative; z-index: 1;
-      font-size: 9px; font-weight: 600; color: var(--text-3); margin-top: 2px;
-      pointer-events: none;
+      font-size: 9px; font-weight: 550; color: var(--text-3); margin-top: 3px;
+      letter-spacing: 0.01em; pointer-events: none;
     }
 
-    /* Expanded glass panel */
+    /* Expanded minimalist glass panel */
     .panel {
-      height: 100%; padding: 10px 13px;
-      display: flex; flex-direction: column; gap: 7px;
+      height: 100%; padding: 12px 14px 11px;
+      display: flex; flex-direction: column; gap: 8px;
+      cursor: grab;
     }
+    .panel:active { cursor: grabbing; }
     .head {
       display: flex; align-items: center; justify-content: space-between;
-      cursor: grab; user-select: none;
+      gap: 8px;
     }
-    .head:active { cursor: grabbing; }
-    .title { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
-    .chip {
-      font-size: 10.5px; font-weight: 600; color: var(--accent);
-      background: var(--accent-soft); padding: 2px 7px; border-radius: 999px;
+    .title {
+      font-size: 12.5px; font-weight: 650; color: var(--text);
+      display: flex; align-items: center; gap: 7px;
     }
-    .btn-sm {
-      height: 22px; padding: 0 8px; border-radius: 7px; font-size: 10.5px; font-weight: 600;
-      color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border-subtle);
-      cursor: pointer;
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+      background: var(--surface-2); color: var(--text-3);
     }
-    .btn-sm:hover { color: var(--text); border-color: var(--border); }
-    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-    .kpi {
-      padding: 7px 9px; border-radius: 9px;
-      background: color-mix(in srgb, var(--surface-2) 70%, transparent);
-      border: 1px solid var(--border-subtle);
+    .status-pill.live { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+    .status-pill.recent { color: var(--accent); background: var(--accent-soft); }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .btn-flat {
+      height: 22px; padding: 0 8px; border-radius: 7px;
+      font-size: 11px; font-weight: 550; border: 0;
+      color: var(--text-3); background: var(--surface-2); cursor: pointer;
+      transition: color 0.14s, background 0.14s;
     }
-    .kpi-l { font-size: 10px; color: var(--text-3); font-weight: 600; }
-    .kpi-v { font-size: 16px; font-weight: 800; margin-top: 1px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-    .kpi-v.accent { color: var(--accent); }
-    .kpi-m { font-size: 9.5px; color: var(--text-3); margin-top: 1px; }
-    .ranks { display: flex; flex-direction: column; gap: 5px; flex: 1; justify-content: center; }
-    .r-row { display: flex; flex-direction: column; gap: 2px; }
-    .r-top { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; }
-    .r-name { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
-    .r-val { font-weight: 700; color: var(--text-2); }
-    .r-bar { height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-    .r-fill { height: 100%; border-radius: 999px; }
+    .btn-flat:hover { color: var(--text); background: var(--surface-3); }
+
+    .hero {
+      display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;
+    }
+    .metric {
+      padding: 8px 10px; border-radius: 10px;
+      background: color-mix(in srgb, var(--surface-2) 56%, transparent);
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .m-lbl { font-size: 10px; color: var(--text-3); font-weight: 550; }
+    .m-val {
+      font-size: 17px; font-weight: 750; letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums; line-height: 1.2;
+    }
+    .m-val.accent { color: var(--accent); }
+    .m-sub {
+      font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .sec-lbl {
+      font-size: 10px; font-weight: 600; color: var(--text-3);
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 1px;
+    }
+    .rows {
+      display: flex; flex-direction: column; gap: 5px;
+      flex: 1; justify-content: center; min-height: 44px;
+    }
+    .row { display: flex; flex-direction: column; gap: 3px; }
+    .row-top {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .row-name {
+      font-weight: 550; color: var(--text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+    }
+    .row-meta { font-size: 10px; color: var(--text-3); font-weight: 400; margin-left: 4px; }
+    .row-val { font-weight: 650; color: var(--text-2); flex-shrink: 0; }
+    .track { height: 3px; border-radius: 999px; background: color-mix(in srgb, var(--surface-3) 85%, transparent); overflow: hidden; }
+    .fill { height: 100%; border-radius: 999px; }
+
+    .foot {
+      padding-top: 6px;
+      border-top: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums;
+    }
+    .foot strong { color: var(--text-2); font-weight: 600; }
   </style>
 </head>
 <body>
   <div id="root"></div>
   <script>
     const root = document.getElementById("root");
-    const COLORS = ["var(--accent)", "var(--blue)", "var(--cyan)"];
+    const COLORS = ["var(--accent)", "var(--blue)", "var(--cyan)", "var(--violet)"];
     let expanded = false;
-    let range = "7";
     let data = null;
 
+    function fmtAge(ms) {
+      if (ms === null || ms === undefined || !Number.isFinite(ms)) return "";
+      const s = Math.max(0, Math.round(ms / 1000));
+      if (s < 45) return "刚刚";
+      if (s < 3600) return `${Math.round(s / 60)}m前`;
+      if (s < 86400) return `${Math.round(s / 3600)}h前`;
+      return `${Math.round(s / 86400)}d前`;
+    }
+
     function renderOrb() {
-      const t = data?.totals || {};
-      const hit = Math.max(0, Math.min(100, Number(t.cache_hit) || 0));
-      const tps = t.tps ? Number(t.tps).toFixed(0) : "—";
-      const r = 28, c = 2 * Math.PI * r;
+      const live = data?.live_tps ?? data?.today?.tps;
+      const status = data?.status || "idle";
+      const hit = Math.max(0, Math.min(100, Number(data?.today?.cache_hit) || 0));
+      const num = live != null ? Number(live).toFixed(0) : "—";
+      const tag = status === "live" ? "t/s 实时" : status === "recent" ? "t/s 近期" : "t/s 今日";
+      const r = 30, c = 2 * Math.PI * r;
       const dash = (hit / 100) * c;
+      const strokeColor = status === "live" ? "var(--green)" : status === "recent" ? "var(--accent)" : "var(--blue)";
+
       root.innerHTML = `
-        <div class="orb" data-drag-handle title="点击展开速度监控 · 按住拖动">
-          <svg class="orb-svg" viewBox="0 0 66 66">
-            <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="3" />
-            <circle cx="33" cy="33" r="${r}" fill="none" stroke="var(--accent)" stroke-width="3"
-              stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" />
+        <div class="orb" title="点击展开实时速度 · 按住拖动">
+          <span class="orb-dot ${status}"></span>
+          <svg class="orb-svg" viewBox="0 0 68 68">
+            <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="2.6" />
+            <circle cx="34" cy="34" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="2.6"
+              stroke-linecap="round" stroke-dasharray="${(data ? dash : c * 0.35).toFixed(1)} ${c.toFixed(1)}" />
           </svg>
-          <div class="orb-val">${tps}</div>
-          <div class="orb-unit">${data ? `${hit}% 缓存` : "t/s"}</div>
+          <div class="orb-val">${num}</div>
+          <div class="orb-unit">${tag}</div>
         </div>`;
     }
 
     function renderPanel() {
-      const t = data?.totals || {};
-      const hit = Math.max(0, Math.min(100, Number(t.cache_hit) || 0));
-      const tpsFull = t.tps ? `${Number(t.tps).toFixed(1)} t/s` : "—";
-      const fast = (data?.by_model || [])
-        .filter((m) => Number(m.tps) > 0)
-        .sort((a, b) => b.tps - a.tps)
-        .slice(0, 3);
-      const maxTps = Math.max(1, ...fast.map((m) => Number(m.tps) || 0));
-      const ranksHtml = fast.length
-        ? fast.map((m, i) => `
-            <div class="r-row">
-              <div class="r-top">
-                <span class="r-name">${m.model}</span>
-                <span class="r-val">${Number(m.tps).toFixed(1)} t/s</span>
+      const status = data?.status || "idle";
+      const statusText = status === "live" ? "实时活跃" : status === "recent" ? "近期活跃" : "今日基线";
+      const liveTps = data?.live_tps ?? data?.today?.tps;
+      const tpsText = liveTps != null ? `${Number(liveTps).toFixed(1)} t/s` : "—";
+      const ttft = data?.live_ttft_ms ?? data?.today?.ttft_ms;
+      const hit = data?.today?.cache_hit ?? 0;
+      const activeCnt = data?.active_count || 0;
+
+      let liveSub = "暂无实时请求";
+      if (status === "live" || status === "recent") {
+        const age = fmtAge(data?.age_ms);
+        if (activeCnt > 1) liveSub = `${activeCnt} 个项目均值 · ${age}`;
+        else if (data?.projects?.[0]) liveSub = `${data.projects[0].project} · ${age}`;
+        else liveSub = `${data?.latest_model || "最近请求"} · ${age}`;
+      } else if (data?.today?.tps != null) {
+        liveSub = `今日中位 · ${data.today.speed_n || 0} 次采样`;
+      }
+
+      const projects = data?.projects || [];
+      const topModels = data?.top_models || [];
+      const showingProjects = projects.length > 0;
+      const listTitle = showingProjects
+        ? activeCnt > 1
+          ? `活跃项目速度 · ${activeCnt} 个项目`
+          : "当前活跃项目"
+        : "今日最快模型";
+
+      const items = showingProjects
+        ? projects.slice(0, 3).map((p) => ({
+            name: p.project,
+            meta: `${p.model ? p.model + " · " : ""}${fmtAge(p.age_ms)}`,
+            val: p.tps != null ? `${Number(p.tps).toFixed(1)} t/s` : "—",
+            num: Number(p.tps) || 0,
+          }))
+        : topModels.slice(0, 3).map((m) => ({
+            name: m.model,
+            meta: `${m.n} 次`,
+            val: `${Number(m.tps).toFixed(1)} t/s`,
+            num: Number(m.tps) || 0,
+          }));
+
+      const maxVal = Math.max(1, ...items.map((x) => x.num));
+      const rowsHtml = items.length
+        ? items.map((x, i) => `
+            <div class="row">
+              <div class="row-top">
+                <span class="row-name">${x.name}<span class="row-meta">${x.meta}</span></span>
+                <span class="row-val">${x.val}</span>
               </div>
-              <div class="r-bar"><div class="r-fill" style="width:${Math.round((m.tps / maxTps) * 100)}%;background:${COLORS[i % COLORS.length]}"></div></div>
+              <div class="track"><div class="fill" style="width:${Math.round((x.num / maxVal) * 100)}%;background:${COLORS[i % COLORS.length]}"></div></div>
             </div>`).join("")
-        : `<div style="font-size:11px;color:var(--text-3);text-align:center">暂无有效速度采样</div>`;
+        : `<div style="font-size:11px;color:var(--text-3);text-align:center">等待生成请求采样…</div>`;
 
       root.innerHTML = `
         <div class="panel">
-          <div class="head" data-drag-handle>
-            <div class="title">速度监控 <span class="chip">${data?.range_label || range + "天"}</span></div>
-            <button type="button" class="btn-sm" id="btn-col">收起</button>
-          </div>
-          <div class="kpis">
-            <div class="kpi">
-              <div class="kpi-l">预估生成速度</div>
-              <div class="kpi-v accent">${tpsFull}</div>
-              <div class="kpi-m">${t.speed_n || 0} 次有效采样</div>
+          <div class="head">
+            <div class="title">
+              <span>生成速度</span>
+              <span class="status-pill ${status}"><i class="status-dot"></i>${statusText}</span>
             </div>
-            <div class="kpi">
-              <div class="kpi-l">首 token / 命中率</div>
-              <div class="kpi-v">${MimoPlugin.utils.formatMs(t.ttft_ms)}</div>
-              <div class="kpi-m">缓存命中 ${hit}%</div>
+            <button type="button" class="btn-flat" id="btn-col">收起</button>
+          </div>
+          <div class="hero">
+            <div class="metric">
+              <span class="m-lbl">${showingProjects && activeCnt > 1 ? "多项目均速" : status === "idle" ? "今日中位速度" : "实时速度"}</span>
+              <span class="m-val accent">${tpsText}</span>
+              <span class="m-sub">${liveSub}</span>
+            </div>
+            <div class="metric">
+              <span class="m-lbl">首字 / 缓存命中</span>
+              <span class="m-val">${MimoPlugin.utils.formatMs(ttft)}</span>
+              <span class="m-sub">缓存命中 ${hit}%</span>
             </div>
           </div>
-          <div class="ranks">${ranksHtml}</div>
+          <div class="sec-lbl"><span>${listTitle}</span></div>
+          <div class="rows">${rowsHtml}</div>
+          <div class="foot">
+            <span>今日 <strong>${data?.today?.tokens_fmt || "0"}</strong> · <strong>${data?.today?.turns || 0}</strong> 轮</span>
+            <span>均速 <strong>${data?.today?.tps != null ? Number(data.today.tps).toFixed(1) + " t/s" : "—"}</strong></span>
+          </div>
         </div>`;
 
-      document.getElementById("btn-col")?.addEventListener("click", () => MimoPlugin.ui.collapse());
+      document.getElementById("btn-col")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        MimoPlugin.ui.collapse();
+      });
     }
 
     function render() {
@@ -156,27 +270,42 @@
 
     async function load() {
       try {
-        const ov = await MimoPlugin.getOverview({ range });
-        if (ov?.ok) data = ov;
+        if (typeof MimoPlugin.getLiveSpeed === "function") {
+          const d = await MimoPlugin.getLiveSpeed();
+          if (d?.ok) data = d;
+        } else {
+          const ov = await MimoPlugin.getOverview({ range: "today" });
+          if (ov?.ok) {
+            const t = ov.totals || {};
+            data = {
+              live_tps: t.tps,
+              live_ttft_ms: t.ttft_ms,
+              status: "idle",
+              active_count: 0,
+              projects: [],
+              today: { tps: t.tps, ttft_ms: t.ttft_ms, speed_n: t.speed_n, turns: t.turns, tokens_fmt: t.today_fmt, cache_hit: t.cache_hit },
+              top_models: (ov.by_model || []).filter((m) => m.tps > 0).sort((a, b) => b.tps - a.tps).slice(0, 3).map((m) => ({ model: m.model, tps: m.tps, n: m.turns })),
+            };
+          }
+        }
       } catch (_) {}
       render();
     }
 
-    // 立即先画出圆环骨架，消除首帧空白感
     renderOrb();
 
     MimoPlugin.ready().then(async (ctx) => {
       expanded = !!ctx.expanded;
-      range = ctx.range || "7";
       render();
-      const saved = await MimoPlugin.storage.get("range", range);
-      if (["today", "7", "14", "30", "90", "all"].includes(saved)) range = saved;
       await load();
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
         render();
       });
       MimoPlugin.on("data:update", () => load());
+      setInterval(() => {
+        if (!document.hidden) load();
+      }, 8000);
     });
   </script>
 </body>

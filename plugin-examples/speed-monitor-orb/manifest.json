@@ -1,20 +1,20 @@
 {
   "name": "speed-monitor-orb",
-  "display_name": "速度悬浮球",
-  "description": "预估生成速度与缓存命中率悬浮球：单击直接拖移，点一下展开查看首字延迟（TTFT）与最快模型排行，再点收起",
-  "version": "1.0.0",
+  "display_name": "实时速度悬浮球",
+  "description": "实时展示当前活跃项目平均生成速度（多项目并发自动聚合均值，空闲时回落到今日速度），点击展开查看各项目速度、首字延迟与今日概览",
+  "version": "2.0.0",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "⚡",
   "mode": "orb",
   "entry": "index.html",
   "size": {
-    "width": 66,
-    "height": 66
+    "width": 68,
+    "height": 68
   },
   "expanded_size": {
-    "width": 288,
-    "height": 198
+    "width": 304,
+    "height": 226
   },
   "expand_on_click": true,
   "default_position": {
@@ -22,7 +22,7 @@
     "offsetX": 18,
     "offsetY": 72
   },
-  "refresh_interval": 15,
+  "refresh_interval": 10,
   "permissions": [
     "stats:read",
     "storage:read"

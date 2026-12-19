@@ -150,7 +150,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.2.0"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.3.0"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");
@@ -2129,6 +2129,47 @@
     });
   }
 
+  function renderUnpricedList() {
+    const listEl = $("#price-unpriced-list");
+    if (!listEl) return;
+    const have = new Set(
+      priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`)
+    );
+    if (!priceState.unpriced.length) {
+      listEl.innerHTML = `<div style="padding:10px;font-size:11.5px;color:var(--text-3);text-align:center">本机模型均已配价</div>`;
+      return;
+    }
+    listEl.innerHTML = priceState.unpriced
+      .map((a, idx) => {
+        const key = `${(a.provider || "").toLowerCase()}::${a.model.toLowerCase()}`;
+        const added = have.has(key);
+        const provTag = a.provider ? `<span class="pup-prov">${escapeHtml(a.provider)}</span>` : "";
+        return `
+          <div class="pup-row">
+            <div style="min-width:0;display:flex;align-items:baseline;overflow:hidden">
+              <span class="pup-model" title="${escapeHtml(a.model)}">${escapeHtml(a.model)}</span>${provTag}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+              <span class="pup-meta">${formatTok(a.turns || 0)} 次</span>
+              <button type="button" class="pup-add-one" data-unpriced-idx="${idx}" ${added ? "disabled" : ""}>
+                ${added ? "已加入" : "加入"}
+              </button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function setUnpricedPanelOpen(open) {
+    const btn = $("#price-toggle-unpriced");
+    const panel = $("#price-unpriced-panel");
+    if (!btn || !panel) return;
+    const show = !!open && priceState.unpriced.length > 0;
+    btn.setAttribute("aria-expanded", show ? "true" : "false");
+    panel.hidden = !show;
+    if (show) renderUnpricedList();
+  }
+
   function renderPriceOverview() {
     const nEntries = priceState.entries.length;
     const nProfiles = priceState.profiles.length;
@@ -2141,16 +2182,21 @@
     if (statCnt) statCnt.textContent = String(nEntries);
 
     const un = priceState.unpriced.length;
-    const unpricedBtn = $("#price-add-unpriced");
-    if (unpricedBtn) {
+    const trigger = $("#price-toggle-unpriced");
+    const label = $("#price-unpriced-label");
+    const panel = $("#price-unpriced-panel");
+    if (trigger && label) {
       if (un > 0) {
-        unpricedBtn.hidden = false;
-        unpricedBtn.textContent = `未配价 ${un} 个 · 补齐`;
-        unpricedBtn.disabled = false;
+        trigger.hidden = false;
+        label.textContent = `未配 ${un} 个`;
       } else {
-        unpricedBtn.hidden = true;
-        unpricedBtn.disabled = true;
+        trigger.hidden = true;
+        setUnpricedPanelOpen(false);
       }
+    }
+    if (panel && !panel.hidden) {
+      if (!un) setUnpricedPanelOpen(false);
+      else renderUnpricedList();
     }
   }
 
@@ -2588,6 +2634,9 @@
 
   const SVG_DOWNLOAD = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
   const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+  const SVG_RELOAD = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`;
+  const SVG_PIP = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/></svg>`;
+  const CAN_DOC_PIP = typeof window !== "undefined" && "documentPictureInPicture" in window;
   const PLUG_DEFAULT_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/></svg>`;
   const PLUG_EX_ICONS = {
     "cost-trend-curve": `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
@@ -2614,6 +2663,10 @@
         const icSvg = PLUG_EX_ICONS[p.id] || PLUG_DEFAULT_SVG;
         const metaParts = [modeLabel(p), `v${p.version || "1.0.0"}`];
         if (p.error) metaParts.push("解析异常");
+        const pipBtn =
+          enabled && CAN_DOC_PIP
+            ? `<button type="button" class="plug-icon-btn" data-act="pip" title="弹出桌面置顶（画中画悬浮窗）" aria-label="桌面置顶">${SVG_PIP}</button>`
+            : "";
         return `
           <div class="plug-item${enabled ? "" : " is-disabled"}" data-pid="${escapeHtml(p.id)}">
             <div class="plug-item-icon">${icSvg}</div>
@@ -2625,6 +2678,12 @@
               <p class="plug-item-desc" title="${escapeHtml(p.description || "")}">${escapeHtml(p.description || p.id)}</p>
             </div>
             <div class="plug-item-actions">
+              ${
+                enabled
+                  ? `<button type="button" class="plug-icon-btn" data-act="reload" title="重新加载插件（源文件更新后立即生效）" aria-label="重新加载">${SVG_RELOAD}</button>`
+                  : ""
+              }
+              ${pipBtn}
               <button type="button" class="plug-icon-btn" data-act="export" title="导出 .zip" aria-label="导出">${SVG_DOWNLOAD}</button>
               <button type="button" class="plug-icon-btn danger" data-act="uninstall" title="卸载插件" aria-label="卸载">${SVG_TRASH}</button>
               <span class="plug-sep" aria-hidden="true"></span>
@@ -3083,6 +3142,19 @@
       if (!p) return;
 
       const act = e.target.closest("[data-act]")?.dataset.act;
+      if (act === "reload") {
+        window.MimoPluginHost?.clearCache();
+        await window.MimoPluginHost?.reloadPlugin(pid);
+        setPluginMsg(`已重新加载「${p.display_name}」`, "ok");
+        window.MimoPluginHost?.toast(`已重新加载「${p.display_name}」`, "success");
+        await loadPluginsHub(false);
+        return;
+      }
+      if (act === "pip") {
+        const ok = await window.MimoPluginHost?.openPip(pid);
+        if (ok) setPluginMsg(`已将「${p.display_name}」弹出到桌面置顶悬浮窗`, "ok");
+        return;
+      }
       if (act === "export") {
         window.open(`/api/plugins/${encodeURIComponent(pid)}/export.zip`, "_blank");
         return;
@@ -3303,9 +3375,42 @@
       true
     );
 
-    $("#price-add-unpriced")?.addEventListener("click", () => {
+    // 未配价模型折叠列表交互
+    $("#price-toggle-unpriced")?.addEventListener("click", () => {
+      const btn = $("#price-toggle-unpriced");
+      const open = btn?.getAttribute("aria-expanded") === "true";
+      setUnpricedPanelOpen(!open);
+    });
+    $("#price-close-unpriced")?.addEventListener("click", () => setUnpricedPanelOpen(false));
+    $("#price-unpriced-list")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-unpriced-idx]");
+      if (!btn) return;
+      const idx = Number(btn.dataset.unpricedIdx);
+      const a = priceState.unpriced[idx];
+      if (!a) return;
+      syncEditorState();
+      const key = `${(a.provider || "").toLowerCase()}::${a.model.toLowerCase()}`;
+      const exists = priceState.entries.some(
+        (e2) => `${(e2.provider || "").toLowerCase()}::${(e2.model || "").toLowerCase()}` === key
+      );
+      if (!exists) {
+        priceState.entries.push({
+          provider: a.provider || "",
+          model: a.model,
+          input: 0,
+          output: 0,
+          cache_read: 0,
+          cache_write: 0,
+          off_peak: "",
+        });
+        priceState.dirty = true;
+        renderPriceRows();
+        renderPriceSavedAt(priceState.updatedAt);
+      }
+    });
+
+    $("#price-add-unpriced-all")?.addEventListener("click", () => {
       if (!priceState.unpriced.length) return;
-      setPriceView("entries");
       syncEditorState();
       const have = new Set(
         priceState.entries.map((e) => `${(e.provider || "").toLowerCase()}::${(e.model || "").toLowerCase()}`)
@@ -3329,7 +3434,7 @@
       if (added) priceState.dirty = true;
       renderPriceRows();
       renderPriceSavedAt(priceState.updatedAt);
-      setPriceMsg(added ? `已补 ${added} 行，填好单价后点「保存价格」` : "没有需要补齐的模型", "");
+      setPriceMsg(added ? `已加入 ${added} 个未配价模型，填好单价后点「保存价格」` : "全部已在价目表中", "");
     });
 
     $("#password-form")?.addEventListener("submit", async (e) => {

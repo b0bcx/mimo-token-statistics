@@ -174,10 +174,6 @@
     return !!(target && target.closest && target.closest(INTERACTIVE_SEL));
   }
 
-  function hasDragHandles() {
-    return !!document.querySelector("[data-drag-handle]");
-  }
-
   function setupDragBridge() {
     document.addEventListener(
       "pointerdown",
@@ -186,14 +182,9 @@
         const target = ev.target;
         if (isInteractiveTarget(target)) return;
 
-        const explicitHandle = target && target.closest && target.closest("[data-drag-handle]");
-        const mode = context?.mode || "capsule";
-        const fallbackBodyDrag = !hasDragHandles() && (mode === "capsule" || mode === "orb");
-        const canDrag = !!(explicitHandle || fallbackBodyDrag);
-        // 悬浮球展开态下，点击非交互区域（或收起按钮之外）也可直接点一下收起
-        const canToggleExpand = !!(context?.expandOnClick && (!context.expanded || !canDrag));
-
-        if (!canDrag && !canToggleExpand) return;
+        // 直接按住悬浮组件 / 悬浮窗面板任意非交互区域即可拖动，轻点（未拖超 5px）仍保留点击/展开交互
+        const canDrag = true;
+        const canToggleExpand = !!context?.expandOnClick;
 
         isDragging = canDrag;
         expandToggleEligible = canToggleExpand;
@@ -202,18 +193,14 @@
         dragStartY = ev.clientY;
 
         try {
-          window.setPointerCapture(ev.pointerId);
+          target?.setPointerCapture?.(ev.pointerId);
         } catch (_) {}
 
-        if (canDrag) {
-          post({
-            type: "plugin:drag-start",
-            clientX: ev.clientX,
-            clientY: ev.clientY,
-            screenX: ev.screenX,
-            screenY: ev.screenY,
-          });
-        }
+        post({
+          type: "plugin:drag-start",
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+        });
       },
       true
     );
@@ -228,10 +215,10 @@
         if (!dragMoved) return;
         post({
           type: "plugin:drag-move",
+          dx: ev.clientX - dragStartX,
+          dy: ev.clientY - dragStartY,
           clientX: ev.clientX,
           clientY: ev.clientY,
-          screenX: ev.screenX,
-          screenY: ev.screenY,
         });
       },
       true
@@ -256,6 +243,7 @@
     };
     window.addEventListener("pointerup", finishDrag, true);
     window.addEventListener("pointercancel", finishDrag, true);
+    window.addEventListener("blur", finishDrag, true);
   }
 
   window.addEventListener("message", (ev) => {
@@ -346,6 +334,9 @@
     },
     getQuota() {
       return rpc("getQuota", {});
+    },
+    getLiveSpeed() {
+      return rpc("getLiveSpeed", {});
     },
     refresh() {
       return rpc("refresh", {});

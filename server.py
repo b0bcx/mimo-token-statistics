@@ -21,6 +21,7 @@ import argparse
 import base64
 import csv
 import gzip
+import hashlib
 import hmac
 import io
 import json
@@ -59,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -2892,16 +2893,19 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         refresh_interval = 15
     refresh_interval = max(5, min(3600, refresh_interval))
 
-    # 统计包内文件列表
+    # 统计包内文件列表与热重载签名（源文件修改后自动触发重载）
     root_res = plugin_dir.resolve()
     files: List[str] = []
     total_bytes = 0
+    sig_h = hashlib.sha1()
     for p in sorted(plugin_dir.rglob("*")):
         if p.is_file():
             rel = p.relative_to(plugin_dir).as_posix()
             files.append(rel)
             try:
-                total_bytes += p.stat().st_size
+                st_info = p.stat()
+                total_bytes += st_info.st_size
+                sig_h.update(f"{rel}:{st_info.st_mtime_ns}:{st_info.st_size}\n".encode("utf-8"))
             except OSError:
                 pass
 
@@ -2922,6 +2926,7 @@ def parse_plugin_manifest(plugin_dir: Path) -> Dict[str, Any]:
         "default_position": default_position,
         "refresh_interval": refresh_interval,
         "permissions": permissions,
+        "bundle_sig": sig_h.hexdigest()[:12],
         "has_manifest_json": mf_path.is_file(),
         "has_skill_md": skill_path.is_file(),
         "skill_body": skill_body[:20000],
@@ -3795,6 +3800,137 @@ def plugin_timeseries(qs: Dict[str, str]) -> Dict[str, Any]:
     return result
 
 
+def plugin_live_speed() -> Dict[str, Any]:
+    """实时 / 近期解码速度摘要（按最近活跃请求统计，多项目并发时取各活跃项目均值，并附带今日基线）。"""
+    load_prices()
+    items = load_full_items()
+    now_ms = int(time.time() * 1000)
+    today_start = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+
+    today_items = [it for it in items if it["time"] >= today_start]
+    today_tps_vals: List[float] = []
+    today_ttft_vals: List[float] = []
+    t_in = t_cr = t_cw = 0
+    t_tok = 0
+    t_cost = 0.0
+    today_by_model: Dict[str, List[float]] = defaultdict(list)
+
+    for it in today_items:
+        t_in += it["input"]
+        t_cr += it["cache_read"]
+        t_cw += it["cache_write"]
+        t_tok += it["total"]
+        t_cost += it.get("cost") or 0.0
+        if it.get("tps") is not None:
+            today_tps_vals.append(it["tps"])
+            today_by_model[it["model"]].append(it["tps"])
+        if it.get("ttft_ms") is not None:
+            today_ttft_vals.append(it["ttft_ms"])
+
+    today_med_tps = _median(today_tps_vals)
+    today_med_ttft = _median(today_ttft_vals)
+
+    # 最近有效速度请求（按时间倒序）
+    valid_all = [it for it in reversed(items) if it.get("tps") is not None]
+    latest_req = valid_all[0] if valid_all else None
+
+    def _summarize_window(window_items: List[Dict[str, Any]], status: str) -> Dict[str, Any]:
+        by_proj: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for it in window_items:
+            by_proj[it.get("project_name") or "(未分配目录)"].append(it)
+
+        projects_out: List[Dict[str, Any]] = []
+        proj_medians: List[float] = []
+        all_tps: List[float] = []
+        all_ttft: List[float] = []
+        for pname, pitems in sorted(by_proj.items(), key=lambda kv: -kv[1][0]["time"])[:4]:
+            ptps = [x["tps"] for x in pitems if x.get("tps") is not None]
+            pttft = [x["ttft_ms"] for x in pitems if x.get("ttft_ms") is not None]
+            med = _median(ptps)
+            if med is not None:
+                proj_medians.append(med)
+                all_tps.extend(ptps)
+            all_ttft.extend(pttft)
+            top_model = pitems[0].get("model") or ""
+            projects_out.append(
+                {
+                    "project": pname,
+                    "model": top_model,
+                    "tps": round(med, 1) if med is not None else None,
+                    "ttft_ms": round(_median(pttft)) if pttft else None,
+                    "turns": len(pitems),
+                    "age_ms": max(0, now_ms - pitems[0]["time"]),
+                }
+            )
+
+        if len(proj_medians) == 1:
+            live_tps = proj_medians[0]
+        elif len(proj_medians) > 1:
+            live_tps = sum(proj_medians) / len(proj_medians)
+        else:
+            live_tps = today_med_tps
+
+        med_ttft = _median(all_ttft) if all_ttft else today_med_ttft
+        return {
+            "live_tps": round(live_tps, 1) if live_tps is not None else None,
+            "live_ttft_ms": round(med_ttft) if med_ttft is not None else None,
+            "status": status,  # "live" | "recent" | "idle"
+            "active_count": len(projects_out),
+            "sample_n": len(all_tps),
+            "age_ms": max(0, now_ms - window_items[0]["time"]) if window_items else (max(0, now_ms - latest_req["time"]) if latest_req else None),
+            "latest_model": window_items[0]["model"] if window_items else (latest_req["model"] if latest_req else ""),
+            "projects": projects_out,
+        }
+
+    recent_5m = [it for it in valid_all if now_ms - it["time"] <= 5 * 60 * 1000]
+    recent_15m = [it for it in valid_all if now_ms - it["time"] <= 15 * 60 * 1000]
+    recent_60m = [it for it in valid_all if now_ms - it["time"] <= 60 * 60 * 1000]
+
+    if recent_5m:
+        live_info = _summarize_window(recent_5m, "live")
+    elif recent_15m:
+        live_info = _summarize_window(recent_15m, "recent")
+    elif recent_60m:
+        live_info = _summarize_window(recent_60m, "idle")
+    else:
+        live_info = {
+            "live_tps": round(today_med_tps, 1) if today_med_tps is not None else (round(latest_req["tps"], 1) if latest_req else None),
+            "live_ttft_ms": round(today_med_ttft) if today_med_ttft is not None else (latest_req["ttft_ms"] if latest_req else None),
+            "status": "idle",
+            "active_count": 0,
+            "sample_n": 0,
+            "age_ms": max(0, now_ms - latest_req["time"]) if latest_req else None,
+            "latest_model": latest_req["model"] if latest_req else "",
+            "projects": [],
+        }
+
+    fast_models = [
+        {"model": mid, "tps": round(_median(vals), 1), "n": len(vals)}
+        for mid, vals in today_by_model.items()
+        if vals
+    ]
+    fast_models.sort(key=lambda x: -x["tps"])
+
+    return {
+        "ok": True,
+        "generated_at": now_ms,
+        **live_info,
+        "today": {
+            "tps": round(today_med_tps, 1) if today_med_tps is not None else None,
+            "ttft_ms": round(today_med_ttft) if today_med_ttft is not None else None,
+            "speed_n": len(today_tps_vals),
+            "turns": len(today_items),
+            "tokens": t_tok,
+            "tokens_fmt": format_token_lx(t_tok),
+            "cache_hit": cache_hit_rate(t_cr, t_cw, t_in),
+            "cost": round(t_cost, 6),
+            "cost_fmt": format_money(t_cost),
+            "money": {**money_meta(), "unit": PRICE_UNIT, "configured": len(_PRICE_STATE["entries"])},
+        },
+        "top_models": fast_models[:3],
+    }
+
+
 def get_user_quota() -> Dict[str, Any]:
     """通过小米 SSO cookie 查询官方周配额（可选能力）。"""
     import shutil
@@ -4410,6 +4546,15 @@ class Handler(BaseHTTPRequestHandler):
                 rk = qs.get("range", "7")
                 try:
                     self._json(aggregate(rk))
+                except FileNotFoundError as e:
+                    self._json({"ok": False, "error": str(e)}, 503)
+                except Exception as e:
+                    self._json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if path == "/api/plugin/live-speed":
+                try:
+                    self._json(plugin_live_speed())
                 except FileNotFoundError as e:
                     self._json({"ok": False, "error": str(e)}, 503)
                 except Exception as e:

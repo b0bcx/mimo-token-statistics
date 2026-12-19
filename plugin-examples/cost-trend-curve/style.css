@@ -7,7 +7,7 @@ html, body {
   background: transparent;
   color: var(--text);
   font-family: var(--font);
-  font-size: 12.5px;
+  font-size: 12px;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -23,7 +23,7 @@ html, body {
   gap: 9px;
   width: max-content;
   height: 38px;
-  padding: 0 8px 0 14px;
+  padding: 0 7px 0 14px;
   white-space: nowrap;
   user-select: none;
   font-variant-numeric: tabular-nums;
@@ -40,31 +40,32 @@ html, body {
 }
 .pill-label {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 550;
   color: var(--text-3);
 }
 .pill-val {
   font-size: 13.5px;
-  font-weight: 750;
+  font-weight: 700;
   color: var(--text);
   letter-spacing: -0.02em;
 }
 .pill-spark {
-  width: 62px;
-  height: 20px;
+  width: 60px;
+  height: 18px;
   overflow: visible;
   flex-shrink: 0;
 }
 .pill-btn {
   flex-shrink: 0;
   height: 24px;
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border: 0;
+  cursor: pointer;
   transition: background 0.14s, transform 0.1s;
 }
 .pill-btn:hover {
@@ -72,23 +73,22 @@ html, body {
 }
 .pill-btn:active { transform: scale(0.97); }
 
-/* Expanded window view */
+/* Expanded minimalist floating window */
 .win {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 12px 14px 10px;
-  gap: 8px;
+  padding: 12px 14px 11px;
+  gap: 9px;
+  cursor: grab;
 }
+.win:active { cursor: grabbing; }
 .win-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  cursor: grab;
-  user-select: none;
 }
-.win-head:active { cursor: grabbing; }
 .win-title-wrap {
   display: flex;
   align-items: baseline;
@@ -96,8 +96,8 @@ html, body {
   min-width: 0;
 }
 .win-title {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 650;
   color: var(--text);
   white-space: nowrap;
 }
@@ -107,60 +107,68 @@ html, body {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
-.icon-pill {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 8px;
+.btn-flat {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 0;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--text-2);
+  font-weight: 550;
+  color: var(--text-3);
   background: var(--surface-2);
-  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: color 0.14s, background 0.14s;
 }
-.icon-pill:hover {
+.btn-flat:hover {
   color: var(--text);
-  border-color: var(--border);
+  background: var(--surface-3);
 }
 
+/* Unified flat pill segmented controls — zero chunky/beveled borders */
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  flex-wrap: wrap;
 }
 .seg {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-subtle);
+  padding: 2.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
 }
 .seg button {
   height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 0;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 550;
   color: var(--text-3);
   background: transparent;
+  cursor: pointer;
   transition: background 0.14s, color 0.14s;
 }
 .seg button:hover { color: var(--text); }
 .seg button.active {
   background: var(--accent);
   color: #fff;
+  font-weight: 600;
+}
+.seg.alt button.active {
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 .chart-area {
   position: relative;
   flex: 1;
-  min-height: 112px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 65%, transparent);
-  border: 1px solid var(--border-subtle);
+  min-height: 126px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-2) 38%, transparent);
   padding: 6px 8px 4px;
 }
 .chart-svg {
@@ -170,20 +178,24 @@ html, body {
   overflow: visible;
   cursor: crosshair;
 }
+.chart-svg .series-path,
+.chart-svg .series-dot {
+  transition: opacity 0.16s ease;
+}
 .chart-tip {
   position: absolute;
   pointer-events: none;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-elevated) 95%, transparent);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   font-size: 10.5px;
-  min-width: 112px;
+  min-width: 120px;
   z-index: 10;
 }
 .chart-tip-date {
-  font-weight: 700;
+  font-weight: 650;
   color: var(--text);
   margin-bottom: 4px;
   font-variant-numeric: tabular-nums;
@@ -195,11 +207,11 @@ html, body {
   gap: 10px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 .chart-tip-row strong {
   color: var(--text);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .legend {
@@ -215,23 +227,27 @@ html, body {
   align-items: center;
   gap: 5px;
   height: 22px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 999px;
+  border: 0;
   font-size: 10.5px;
-  font-weight: 600;
-  background: var(--surface-2);
+  font-weight: 550;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
   color: var(--text-2);
-  border: 1px solid var(--border-subtle);
   font-variant-numeric: tabular-nums;
-  transition: opacity 0.14s, border-color 0.14s;
+  cursor: pointer;
+  transition: opacity 0.14s, background 0.14s, color 0.14s;
+}
+.leg-chip:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 .leg-chip.off {
-  opacity: 0.38;
-  text-decoration: line-through;
+  opacity: 0.35;
 }
 .leg-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -241,5 +257,5 @@ html, body {
   display: grid;
   place-items: center;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 11.5px;
 }

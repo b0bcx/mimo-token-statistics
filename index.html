@@ -408,7 +408,6 @@
                 <span>已安装插件</span>
                 <span class="plug-count-pill" id="plug-installed-count">0</span>
               </div>
-              <span style="font-size:11.5px;color:var(--text-3)">开启后悬浮在界面上</span>
             </div>
             <div class="plug-list" id="plug-installed-list">
               <div class="plug-empty">加载插件列表中…</div>
@@ -421,7 +420,6 @@
                 <span>官方示例插件</span>
                 <span class="plug-count-pill" id="plug-examples-count">0</span>
               </div>
-              <span style="font-size:11.5px;color:var(--text-3)">一键体验或下载 ZIP 作为 AI 编写参考模板</span>
             </div>
             <div class="plug-examples-grid" id="plug-examples-grid"></div>
           </div>
@@ -436,8 +434,9 @@
               <span class="price-sum-item">已配价 <strong id="price-stat-count">0</strong> 条</span>
               <span class="price-sum-dot" aria-hidden="true"></span>
               <span class="price-sum-item">谷时规则 <strong id="price-cnt-profiles">0</strong> 个</span>
-              <button type="button" class="price-cov-pill" id="price-add-unpriced" title="把本机出现过但还没配价格的模型补进表里" hidden>
-                补齐未配价
+              <button type="button" class="price-unpriced-trigger" id="price-toggle-unpriced" aria-expanded="false" hidden>
+                <span id="price-unpriced-label">未配 0 个</span>
+                <span class="put-chev" aria-hidden="true">›</span>
               </button>
             </div>
             <label class="price-cur-inline">
@@ -451,6 +450,17 @@
               </select>
               <span class="price-unit-tag">/ 1M tokens</span>
             </label>
+          </div>
+
+          <div class="price-unpriced-panel" id="price-unpriced-panel" hidden>
+            <div class="pup-head">
+              <span class="pup-title">本机未配价模型</span>
+              <div class="pup-acts">
+                <button type="button" class="btn ghost" id="price-add-unpriced-all">全部加入价目</button>
+                <button type="button" class="btn ghost" id="price-close-unpriced">收起</button>
+              </div>
+            </div>
+            <div class="pup-list" id="price-unpriced-list"></div>
           </div>
 
           <div class="price-subnav">
@@ -553,7 +563,6 @@
       <div class="set-card">
         <div class="set-card-head">
           <h3 class="set-card-title">功能偏好</h3>
-          <p class="set-card-sub">刷新、交互与主题</p>
         </div>
         <div class="set-prefs">
           <div class="set-pref-row">

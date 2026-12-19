@@ -8,7 +8,7 @@
     "var(--cyan)",
     "var(--green)",
     "var(--yellow)",
-    "#f472b6",
+    "#ec4899",
     "#60a5fa",
   ];
 
@@ -23,8 +23,9 @@
   let expanded = false;
   let group = "day";
   let metric = "cost";
-  let enabledModels = null; // null = 全部选中的系列；Set<string> = 用户手动勾选
-  let cachedSeriesColor = new Map();
+  let enabledModels = null;
+  let hoveredModel = null;
+  const cachedSeriesColor = new Map();
   let currentTs = null;
   let loading = false;
 
@@ -57,18 +58,15 @@
   function buildSparkSvg(buckets) {
     const vals = (buckets || []).map((b) => Number(b.value) || 0);
     if (vals.length < 2) return "";
-    const w = 62;
-    const h = 20;
+    const w = 60;
+    const h = 18;
     const maxV = Math.max(0.0001, ...vals);
-    const pts = vals.map((v, i) => [
-      (i / (vals.length - 1)) * w,
-      h - 2 - (v / maxV) * (h - 4),
-    ]);
+    const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, h - 2 - (v / maxV) * (h - 4)]);
     const line = smoothPath(pts);
     const area = `${line} L ${w} ${h} L 0 ${h} Z`;
     return `<svg class="pill-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
       <path d="${area}" fill="var(--accent-soft)" />
-      <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
     </svg>`;
   }
 
@@ -90,7 +88,7 @@
     const valText = ts ? ts.total_fmt : "…";
     const spark = ts ? buildSparkSvg(ts.buckets) : "";
     root.innerHTML = `
-      <div class="pill" data-drag-handle>
+      <div class="pill">
         <span class="pill-dot"></span>
         <span class="pill-label">${label}</span>
         <span class="pill-val">${valText}</span>
@@ -98,7 +96,8 @@
         <button type="button" class="pill-btn" id="btn-exp">多曲线 ↗</button>
       </div>
     `;
-    document.getElementById("btn-exp").addEventListener("click", () => {
+    document.getElementById("btn-exp").addEventListener("click", (e) => {
+      e.stopPropagation();
       MimoPlugin.ui.expand();
     });
   }
@@ -117,12 +116,11 @@
       <button type="button" data-metric="tokens" class="${metric === "tokens" ? "active" : ""}">Token</button>
     `;
 
-    // SVG 图表尺寸
-    const W = 388;
-    const H = 126;
+    const W = 392;
+    const H = 138;
     const padL = 44;
-    const padR = 8;
-    const padT = 8;
+    const padR = 10;
+    const padT = 10;
     const padB = 22;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
@@ -136,11 +134,10 @@
       const frac = i / 3;
       const y = padT + plotH * frac;
       const val = niceMax * (1 - frac);
-      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1" />`;
-      gridSvg += `<text x="${padL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="var(--text-3)" font-size="9">${formatYAxis(val)}</text>`;
+      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1" opacity="0.7" />`;
+      gridSvg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="var(--text-3)" font-size="9">${formatYAxis(val)}</text>`;
     }
 
-    // X 轴标签（均匀抽稀，最多 6 个）
     const xCount = buckets.length;
     let xLabelsSvg = "";
     if (xCount > 0) {
@@ -150,8 +147,7 @@
         xLabelsSvg += `<text x="${x.toFixed(1)}" y="${H - 4}" text-anchor="middle" fill="var(--text-3)" font-size="9">${buckets[i].label}</text>`;
       }
       if (xCount > 1 && (xCount - 1) % step !== 0) {
-        const x = padL + plotW;
-        xLabelsSvg += `<text x="${x.toFixed(1)}" y="${H - 4}" text-anchor="end" fill="var(--text-3)" font-size="9">${buckets[xCount - 1].label}</text>`;
+        xLabelsSvg += `<text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="var(--text-3)" font-size="9">${buckets[xCount - 1].label}</text>`;
       }
     }
 
@@ -159,6 +155,7 @@
     const yFor = (v) => padT + plotH * (1 - (Number(v) || 0) / niceMax);
 
     let linesSvg = "";
+    const showArea = active.length === 1;
     for (const s of active) {
       const col = modelColor(s.model);
       const pts = [];
@@ -167,10 +164,15 @@
         pts.push([xFor(idx), yFor(v)]);
       });
       if (pts.length) {
-        linesSvg += `<path d="${smoothPath(pts)}" fill="none" stroke="${col}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />`;
+        const d = smoothPath(pts);
+        if (showArea && pts.length >= 2) {
+          const areaD = `${d} L ${pts[pts.length - 1][0].toFixed(1)} ${padT + plotH} L ${pts[0][0].toFixed(1)} ${padT + plotH} Z`;
+          linesSvg += `<path d="${areaD}" fill="${col}" opacity="0.12" data-area="${encodeURIComponent(s.model)}" />`;
+        }
+        linesSvg += `<path class="series-path" data-series="${encodeURIComponent(s.model)}" d="${d}" fill="none" stroke="${col}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />`;
         if (pts.length <= 14) {
           for (const [px, py] of pts) {
-            linesSvg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.4" fill="${col}" />`;
+            linesSvg += `<circle class="series-dot" data-series="${encodeURIComponent(s.model)}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.3" fill="${col}" />`;
           }
         }
       }
@@ -191,16 +193,16 @@
 
     root.innerHTML = `
       <div class="win">
-        <div class="win-head" data-drag-handle>
+        <div class="win-head">
           <div class="win-title-wrap">
             <span class="win-title">消费趋势</span>
             <span class="win-total">${ts ? ts.total_fmt : "…"}</span>
           </div>
-          <button type="button" class="icon-pill" id="btn-col">收起</button>
+          <button type="button" class="btn-flat" id="btn-col">收起</button>
         </div>
         <div class="toolbar">
           <div class="seg" id="seg-group">${groupBtns}</div>
-          <div class="seg" id="seg-metric">${metricBtns}</div>
+          <div class="seg alt" id="seg-metric">${metricBtns}</div>
         </div>
         <div class="chart-area" id="chart-area">
           ${
@@ -210,7 +212,7 @@
                   ${gridSvg}
                   ${xLabelsSvg}
                   ${linesSvg}
-                  <line id="xhair" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="2 2" visibility="hidden" />
+                  <line id="xhair" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="2 2" opacity="0.6" visibility="hidden" />
                 </svg>
                 <div class="chart-tip" id="chart-tip" hidden></div>`
           }
@@ -219,10 +221,14 @@
       </div>
     `;
 
-    document.getElementById("btn-col")?.addEventListener("click", () => MimoPlugin.ui.collapse());
+    document.getElementById("btn-col")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      MimoPlugin.ui.collapse();
+    });
 
     root.querySelectorAll("#seg-group [data-group]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         group = btn.dataset.group;
         await MimoPlugin.storage.set("group", group);
         await loadData();
@@ -230,21 +236,31 @@
     });
 
     root.querySelectorAll("#seg-metric [data-metric]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         metric = btn.dataset.metric;
         await MimoPlugin.storage.set("metric", metric);
         await loadData();
       });
     });
 
+    const applyHighlight = (modelName) => {
+      hoveredModel = modelName;
+      const enc = modelName ? encodeURIComponent(modelName) : null;
+      root.querySelectorAll(".series-path, .series-dot").forEach((el) => {
+        el.style.opacity = !enc || el.dataset.series === enc ? "1" : "0.18";
+      });
+    };
+
     root.querySelectorAll("#legend [data-model]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("mouseenter", () => applyHighlight(decodeURIComponent(btn.dataset.model)));
+      btn.addEventListener("mouseleave", () => applyHighlight(null));
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         const m = decodeURIComponent(btn.dataset.model);
         if (!enabledModels) {
-          // 第一次点某个模型：只高亮该模型（切换单模型查看）
           enabledModels = new Set([m]);
         } else if (enabledModels.size === 1 && enabledModels.has(m)) {
-          // 再点同一个：恢复全部多曲线
           enabledModels = null;
         } else if (enabledModels.has(m)) {
           enabledModels.delete(m);
@@ -257,7 +273,6 @@
       });
     });
 
-    // Hover 十字准线提示
     const svg = document.getElementById("chart-svg");
     const xhair = document.getElementById("xhair");
     const tip = document.getElementById("chart-tip");
@@ -275,10 +290,7 @@
 
         const b = buckets[idx];
         const rows = active
-          .map((s) => {
-            const val = s.values_fmt[idx] || "—";
-            return `<div class="chart-tip-row"><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:6px;height:6px;border-radius:50%;background:${modelColor(s.model)}"></i>${s.model}</span><strong>${val}</strong></div>`;
-          })
+          .map((s) => `<div class="chart-tip-row"><span style="display:inline-flex;align-items:center;gap:4px"><i style="width:6px;height:6px;border-radius:50%;background:${modelColor(s.model)}"></i>${s.model}</span><strong>${s.values_fmt[idx] || "—"}</strong></div>`)
           .join("");
         tip.innerHTML = `<div class="chart-tip-date">${b.key} · 合计 ${b.value_fmt}</div>${rows}`;
         tip.hidden = false;

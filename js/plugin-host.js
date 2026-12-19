@@ -32,6 +32,7 @@
   const RPC_PERM = {
     getOverview: "stats:read",
     getTimeseries: "timeseries:read",
+    getLiveSpeed: "stats:read",
     getPrices: "prices:read",
     getSession: "session:read",
     getQuota: "quota:read",
@@ -149,6 +150,14 @@
 
   function sendEvent(rec, event, payload) {
     sendToPlugin(rec, { type: "host:event", event, payload });
+    if (rec.pipFrame?.contentWindow) {
+      try {
+        rec.pipFrame.contentWindow.postMessage(
+          { __mimoPlugin: true, dir: "to-plugin", type: "host:event", event, payload },
+          "*"
+        );
+      } catch (_) {}
+    }
   }
 
   function applyPosition(rec, x, y, save = false) {
@@ -419,79 +428,80 @@
     }
   }
 
-  function startHostDrag(rec, startX, startY, useWindowCoords = false) {
+  function startHostDrag(rec, startX, startY, fromIframe = false) {
     if (rec.pinned || rec.morphing) return null;
     const rect = rec.shell.getBoundingClientRect();
     const baseX = rec.pos ? rec.pos.x : rect.left;
     const baseY = rec.pos ? rec.pos.y : rect.top;
     let moved = false;
-    let winOriginX = null;
-    let winOriginY = null;
-    let lastPos = { x: baseX, y: baseY };
+    let lastDx = 0;
+    let lastDy = 0;
 
-    const applyDelta = (dx, dy, threshold) => {
-      if (!moved && Math.hypot(dx, dy) > threshold) {
+    const applyDelta = (dx, dy) => {
+      lastDx = dx;
+      lastDy = dy;
+      if (!moved && Math.hypot(dx, dy) > 4) {
         moved = true;
         if (rec.expanded) rec.expandedDragged = true;
         rec.shell.classList.add("dragging");
         sendEvent(rec, "drag", { dragging: true });
       }
       if (!moved) return;
-      const { vw, vh, minTop, pad } = getViewportMetrics();
+      const { minTop } = getViewportMetrics();
       const w = rect.width || rec.lastWidth || 260;
       const h = rect.height || rec.lastHeight || 60;
       const clamped = clampPos(baseX + dx, baseY + dy, w, h, minTop);
-      lastPos = clamped;
-      // 拖动期间只用 GPU translate3d，零重排、丝滑 60fps
-      const tx = clamped.x - baseX;
-      const ty = clamped.y - baseY;
-      rec.shell.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+      rec.pos = clamped;
+      rec.shell.style.left = clamped.x + "px";
+      rec.shell.style.top = clamped.y + "px";
     };
 
-    const commitDrop = () => {
-      rec.shell.style.transform = "";
+    const finish = () => {
+      window.removeEventListener("pointermove", onWinMove, true);
+      window.removeEventListener("pointerup", onWinUp, true);
+      window.removeEventListener("pointercancel", onWinUp, true);
+      window.removeEventListener("blur", onWinUp, true);
       rec.shell.classList.remove("dragging");
       if (moved) {
         sendEvent(rec, "drag", { dragging: false });
         const w = rect.width || rec.lastWidth || 260;
         const h = rect.height || rec.lastHeight || 60;
-        const snapped = snapEdge(lastPos.x, lastPos.y, w, h);
+        const snapped = snapEdge(baseX + lastDx, baseY + lastDy, w, h);
         applyPosition(rec, snapped.x, snapped.y, true);
       }
+      rec.iframeDrag = null;
       return moved;
     };
 
-    if (useWindowCoords) {
-      const onWinMove = (ev) => {
-        if (winOriginX === null) {
-          winOriginX = ev.clientX;
-          winOriginY = ev.clientY;
-          return;
-        }
-        applyDelta(ev.clientX - winOriginX, ev.clientY - winOriginY, 4);
-      };
-      const finish = () => {
-        window.removeEventListener("pointermove", onWinMove, true);
-        window.removeEventListener("pointerup", onWinUp, true);
-        window.removeEventListener("pointercancel", onWinUp, true);
-        const didMove = commitDrop();
-        rec.iframeDrag = null;
-        return didMove;
-      };
-      const onWinUp = () => finish();
+    // 拖拽超过阈值时，禁用 iframe 命中检测，让后续全局 pointermove/pointerup 稳定落回宿主 window
+    const onWinMove = (ev) => {
+      if (!moved) return;
+      applyDelta(ev.clientX - startX, ev.clientY - startY);
+    };
+    const onWinUp = () => finish();
+
+    if (!fromIframe) {
       window.addEventListener("pointermove", onWinMove, true);
-      window.addEventListener("pointerup", onWinUp, true);
-      window.addEventListener("pointercancel", onWinUp, true);
-      return { move() {}, end: finish };
     }
+    window.addEventListener("pointerup", onWinUp, true);
+    window.addEventListener("pointercancel", onWinUp, true);
+    window.addEventListener("blur", onWinUp, true);
 
     return {
       move(cx, cy) {
-        applyDelta(cx - startX, cy - startY, 4);
+        applyDelta(cx - startX, cy - startY);
       },
-      end() {
-        return commitDrop();
+      moveDelta(dx, dy, clientX, clientY) {
+        applyDelta(dx, dy);
+        if (moved && fromIframe) {
+          // 记录当前全局坐标基准，便于 iframe pointer-events 关闭后平滑交接到宿主 window
+          startX = clientX - dx;
+          startY = clientY - dy;
+          window.addEventListener("pointermove", onWinMove, true);
+          fromIframe = false;
+        }
       },
+      end: finish,
     };
   }
 
@@ -542,6 +552,11 @@
       }
       if (method === "getQuota") {
         const data = await fetch("/api/quota", { cache: "no-store", credentials: "same-origin" }).then((r) => r.json());
+        reply(true, data);
+        return;
+      }
+      if (method === "getLiveSpeed") {
+        const data = await fetch("/api/plugin/live-speed", { cache: "no-store", credentials: "same-origin" }).then((r) => r.json());
         reply(true, data);
         return;
       }
@@ -624,6 +639,7 @@
 
     const rec = {
       manifest,
+      bundleSig: manifest.bundle_sig || "",
       shell,
       iframe,
       badgeEl,
@@ -632,6 +648,8 @@
       pinned: !!st.pinned,
       expanded: mode === "window",
       morphing: false,
+      pipWin: null,
+      pipFrame: null,
       pos: st.position && typeof st.position.x === "number" ? { x: st.position.x, y: st.position.y } : null,
       compactAutoSize: null,
       lastWidth: 260,
@@ -731,11 +749,132 @@
         cache: "no-store",
         credentials: "same-origin",
       });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.ok || !data.html) return false;
+      mountPlugin(data.plugin, data.html);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function checkHotReload() {
+    if (document.hidden || mounted.size === 0) return;
+    try {
+      const res = await fetch("/api/plugins", { cache: "no-store", credentials: "same-origin" });
       if (!res.ok) return;
       const data = await res.json();
-      if (!data.ok || !data.html) return;
-      mountPlugin(data.plugin, data.html);
+      if (!data.ok) return;
+      for (const p of data.plugins || []) {
+        const rec = mounted.get(p.id);
+        if (!rec) continue;
+        if (!p.error && p.state?.enabled !== false && p.bundle_sig && rec.bundleSig && p.bundle_sig !== rec.bundleSig) {
+          await loadAndMountPlugin(p);
+          toast(`「${p.display_name}」源文件已更新并自动重载`, "info");
+        }
+      }
     } catch (_) {}
+  }
+
+  // 弹出到桌面级置顶悬浮窗（Chromium/Edge Document Picture-in-Picture API，支持浮在浏览器外任意软件之上）
+  async function openPip(id) {
+    if (!("documentPictureInPicture" in window)) {
+      toast("当前浏览器不支持桌面置顶画中画，请使用 Edge / Chrome 116+", "warn");
+      return false;
+    }
+    let rec = mounted.get(id);
+    let bundleHtml = null;
+    let manifest = rec?.manifest || null;
+    try {
+      const res = await fetch(`/api/plugins/${encodeURIComponent(id)}/bundle`, {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.ok || !data.html) return false;
+      bundleHtml = data.html;
+      manifest = data.plugin;
+      if (!rec) rec = mountPlugin(manifest, bundleHtml);
+    } catch (_) {
+      return false;
+    }
+
+    if (rec.pipWin) {
+      try {
+        rec.pipWin.focus();
+        return true;
+      } catch (_) {}
+    }
+
+    const sz = manifest.expanded_size || (manifest.mode === "window" ? manifest.size : null) || { width: 308, height: 214 };
+    const w = Math.max(240, Math.min(520, Number(sz.width) || 308));
+    const h = Math.max(140, Math.min(420, Number(sz.height) || 214));
+
+    try {
+      const pipWin = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
+      const theme = currentTheme();
+      pipWin.document.documentElement.setAttribute("data-theme", theme);
+      const vars = getHostThemeVars();
+      const style = pipWin.document.createElement("style");
+      const varLines = Object.entries(vars).map(([k, v]) => `${k}:${v};`).join("");
+      style.textContent = `
+        :root { ${varLines} }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg-elevated, #101720); color: var(--text, #e8eef6); overflow: hidden; }
+        iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+      `;
+      pipWin.document.head.appendChild(style);
+
+      const pipFrame = pipWin.document.createElement("iframe");
+      pipFrame.setAttribute("sandbox", "allow-scripts");
+      pipFrame.setAttribute("scrolling", "no");
+      pipFrame.setAttribute("title", manifest.display_name || id);
+      pipFrame.srcdoc = bundleHtml;
+      pipWin.document.body.appendChild(pipFrame);
+
+      rec.pipWin = pipWin;
+      rec.pipFrame = pipFrame;
+      rec.shell.hidden = true;
+
+      pipFrame.addEventListener("load", () => {
+        try {
+          pipFrame.contentWindow?.postMessage(
+            {
+              __mimoPlugin: true,
+              dir: "to-plugin",
+              type: "host:init",
+              context: {
+                ...buildContext(rec),
+                expanded: true,
+                mode: "window",
+              },
+              vars: getHostThemeVars(),
+              autoResize: false,
+            },
+            "*"
+          );
+        } catch (_) {}
+      });
+
+      pipWin.addEventListener("pagehide", () => {
+        if (rec.pipWin === pipWin) {
+          rec.pipWin = null;
+          rec.pipFrame = null;
+          rec.shell.hidden = false;
+          try {
+            rec.iframe.srcdoc = bundleHtml;
+          } catch (_) {}
+        }
+      });
+
+      toast(`「${manifest.display_name}」已弹出桌面置顶，可浮在浏览器外任意位置`, "success");
+      return true;
+    } catch (err) {
+      toast("无法打开桌面置顶悬浮窗：" + (err?.message || err), "warn");
+      return false;
+    }
   }
 
   async function syncInstalledPlugins() {
@@ -804,18 +943,31 @@
     if (!rec) return;
 
     switch (msg.type) {
-      case "plugin:hello":
-        sendToPlugin(rec, {
-          type: "host:init",
-          context: buildContext(rec),
-          vars: getHostThemeVars(),
-          autoResize: !rec.expanded && rec.manifest.mode === "capsule" && rec.manifest.size?.width === "auto",
-        });
+      case "plugin:hello": {
+        const fromPip = rec.pipFrame && ev.source === rec.pipFrame.contentWindow;
+        const targetWin = fromPip ? rec.pipFrame.contentWindow : rec.iframe.contentWindow;
+        if (!targetWin) break;
+        const initCtx = fromPip
+          ? { ...buildContext(rec), expanded: true, mode: "window" }
+          : buildContext(rec);
+        targetWin.postMessage(
+          {
+            __mimoPlugin: true,
+            dir: "to-plugin",
+            type: "host:init",
+            context: initCtx,
+            vars: getHostThemeVars(),
+            autoResize: !fromPip && !rec.expanded && rec.manifest.mode === "capsule" && rec.manifest.size?.width === "auto",
+          },
+          "*"
+        );
         break;
+      }
       case "plugin:rpc":
         handleRpc(rec, msg);
         break;
       case "plugin:auto-size": {
+        if (rec.pipFrame && ev.source === rec.pipFrame.contentWindow) break;
         const w = Math.max(44, Math.min(720, Math.round(Number(msg.width) || 0)));
         const h = Math.max(32, Math.min(540, Math.round(Number(msg.height) || 0)));
         if (!w || !h) break;
@@ -868,7 +1020,11 @@
         rec.iframeDrag = startHostDrag(rec, msg.clientX || 0, msg.clientY || 0, true);
         break;
       case "plugin:drag-move":
-        rec.iframeDrag?.move(msg.clientX || 0, msg.clientY || 0);
+        if (typeof msg.dx === "number" && typeof msg.dy === "number") {
+          rec.iframeDrag?.moveDelta(msg.dx, msg.dy, msg.clientX || 0, msg.clientY || 0);
+        } else {
+          rec.iframeDrag?.move(msg.clientX || 0, msg.clientY || 0);
+        }
         break;
       case "plugin:drag-end":
         rec.iframeDrag?.end();
@@ -891,6 +1047,9 @@
     }, 120);
   });
 
+  // 源文件热重载轮询：开发者直接修改 plugins/installed/<id>/ 里的 HTML/CSS/JS 会自动即时生效
+  setInterval(checkHotReload, 6000);
+
   window.MimoPluginHost = {
     init(opts = {}) {
       ensureStage();
@@ -899,16 +1058,12 @@
       syncInstalledPlugins();
     },
     sync: syncInstalledPlugins,
-    reloadPlugin(id) {
-      const rec = mounted.get(id);
-      if (rec) unmountPlugin(id);
-      return fetch(`/api/plugins/${encodeURIComponent(id)}/bundle`, { cache: "no-store", credentials: "same-origin" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d?.ok && d.html) mountPlugin(d.plugin, d.html);
-        })
-        .catch(() => {});
+    async reloadPlugin(id) {
+      apiCache.clear();
+      const ok = await loadAndMountPlugin({ id, state: { enabled: true, visible: true } });
+      return ok;
     },
+    openPip,
     removePlugin: unmountPlugin,
     broadcastTheme,
     broadcastData,
