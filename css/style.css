@@ -154,6 +154,30 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   gap: 8px;
   position: relative;
 }
+/* 刷新按钮 + 快捷键提示，成对出现 */
+.btn-kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.kbd-hint {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  user-select: none;
+  pointer-events: none;
+}
 
 .info-wrap { position: relative; }
 #btn-info {
@@ -2456,6 +2480,7 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 }
 
 @media (max-width: 900px) {
+  .kbd-hint { display: none; }
   .rank-detail-grid,
   .rank-detail-cols { grid-template-columns: 1fr; }
   .rank-detail-grid.metrics { grid-template-columns: 1fr; }

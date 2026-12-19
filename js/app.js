@@ -407,6 +407,14 @@
     }
   }
 
+  // 强制刷新：先让服务端丢弃缓存重扫库，再拉一次概览（刷新按钮 / R 键 / 回到前台共用）
+  async function refreshAll() {
+    try {
+      await fetch("/api/refresh", { credentials: "same-origin" });
+    } catch (_) {}
+    return loadOverview();
+  }
+
   // 预取其它时间范围，减少点击后的等待
   async function prefetchRanges() {
     // 先预热最重的 all，再其它轻量范围
@@ -3080,12 +3088,7 @@
       btn.addEventListener("click", () => setRange(btn.dataset.range));
     });
 
-    $("#btn-refresh")?.addEventListener("click", async () => {
-      try {
-        await fetch("/api/refresh", { credentials: "same-origin" });
-      } catch (_) {}
-      loadOverview();
-    });
+    $("#btn-refresh")?.addEventListener("click", () => refreshAll());
 
     $("#btn-export")?.addEventListener("click", () => {
       window.open(`/api/export.csv?range=${encodeURIComponent(state.range)}`, "_blank");
@@ -3722,15 +3725,23 @@
           renderProjects(currentRankProjects());
         } else closeDayDetail();
       }
-      if (e.key === "r" || e.key === "R") {
-        fetch("/api/refresh", { credentials: "same-origin" }).then(() => loadOverview()).catch(() => loadOverview());
-      }
+      if (e.key === "r" || e.key === "R") refreshAll();
       const map = { "1": "today", "2": "7", "3": "14", "4": "30", "5": "90", "6": "all" };
       if (map[e.key]) setRange(map[e.key]);
     });
 
+    // 切到后台超过 5 秒再回来时，页面和服务端缓存都可能过期，直接走一次强制刷新
+    let hiddenAt = 0;
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) loadOverview();
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
+      }
+      const away = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      if (!state.autoRefresh) return;
+      if (away >= 5000) refreshAll();
+      else loadOverview();
     });
     document.addEventListener("mimo:plugins-changed", () => {
       loadPluginsHub(false);
