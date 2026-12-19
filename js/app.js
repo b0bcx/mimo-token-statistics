@@ -1108,6 +1108,8 @@
           cache: 0,
           cache_read: 0,
           cache_write: 0,
+          cost: 0,
+          priced_n: 0,
         };
         cur.tokens += s.tokens;
         cur.turns += s.turns || 0;
@@ -1116,6 +1118,9 @@
         cur.cache += s.cache || 0;
         cur.cache_read += s.cache_read || 0;
         cur.cache_write += s.cache_write || 0;
+        // 费用和已配价次数也要跟着合并，否则悬浮卡片会把已配价的模型当成未配价
+        cur.cost += s.cost || 0;
+        cur.priced_n += s.priced_n || 0;
         modelMap.set(s.model, cur);
       });
     });
@@ -1123,6 +1128,7 @@
       .sort((a, b) => b.tokens - a.tokens)
       .map((m) => ({
         ...m,
+        cost_fmt: money(m.cost),
         share: tokens ? round1((m.tokens / tokens) * 100) : 0,
         cache_hit: m.cache_read + m.cache_write + m.input > 0
           ? Math.round((m.cache_read / (m.cache_read + m.cache_write + m.input)) * 100)
