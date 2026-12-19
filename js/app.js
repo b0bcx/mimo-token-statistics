@@ -217,12 +217,16 @@
     return tps > 0 ? formatTps(tps) : "";
   }
 
-  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度 · 占比（费用加粗、次均小一号、占比弱化）
+  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度 · 占比，每组一个浅底胶囊
   function rankMetaHtml(fmt, share, obj) {
-    const parts = [escapeHtml(fmt), escapeHtml(costLabel(obj)) + avgSpan(obj, true)];
+    const chips = [
+      `<span class="meta-chip">${escapeHtml(fmt)}</span>`,
+      `<span class="meta-chip">${escapeHtml(costLabel(obj))}${avgSpan(obj, true)}</span>`,
+    ];
     const speed = speedInline(obj);
-    if (speed) parts.push(escapeHtml(speed));
-    return `<strong>${parts.filter(Boolean).join(" · ")}</strong> · ${escapeHtml(formatShare(share))}`;
+    if (speed) chips.push(`<span class="meta-chip">${escapeHtml(speed)}</span>`);
+    chips.push(`<span class="meta-chip is-muted">${escapeHtml(formatShare(share))}</span>`);
+    return chips.join("");
   }
 
   // 悬浮卡片/详情面板里的费用：说清「未配价」，而不是甩一个横杠让人猜
@@ -1820,7 +1824,7 @@
               <div class="drawer-model-row" ${modelHoverAttrs(m)}>
                 <div class="drawer-model-top">
                   <span class="n">${escapeHtml(m.model)}</span>
-                  <span class="v">${m.fmt} · ${escapeHtml(costLabel(m))}${avgSpan(m, true)} · ${formatTps(m.tps)} · 命中 ${m.cache_hit ?? 0}% · ${m.share}%</span>
+                  <span class="v"><span class="meta-chip">${escapeHtml(m.fmt)}</span><span class="meta-chip">${escapeHtml(costLabel(m))}${avgSpan(m, true)}</span><span class="meta-chip">${formatTps(m.tps)}</span><span class="meta-chip is-muted">命中 ${m.cache_hit ?? 0}%</span><span class="meta-chip is-muted">${m.share}%</span></span>
                 </div>
                 <div class="drawer-model-bar"><i style="width:${Math.min(100, Math.max(m.share > 0 ? 2 : 0, m.share || 0))}%;background:${color}"></i></div>
               </div>`;
