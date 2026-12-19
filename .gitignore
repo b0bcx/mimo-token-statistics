@@ -13,3 +13,4 @@ Thumbs.db
 .vscode/
 prices.json
 _shots/
+.cache/

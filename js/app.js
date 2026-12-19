@@ -299,6 +299,11 @@
   async function loadOverview() {
     const btn = $("#btn-refresh");
     if (btn) btn.disabled = true;
+    // 首次运行没有解析缓存时要扫一遍整个数据库，给个说明免得以为卡死
+    const slowHint = setTimeout(() => {
+      const cell = document.querySelector("#session-tbody .loading-row td");
+      if (cell) cell.textContent = "首次运行要解析本机数据库，会慢一些…";
+    }, 1200);
     try {
       const data = await fetchJSON(`/api/overview?range=${encodeURIComponent(state.range)}`);
       state.data = data;
@@ -321,6 +326,7 @@
     } catch (err) {
       showBanner("无法连接统计服务：" + err.message + "。请确认 server.py 正在运行。", true);
     } finally {
+      clearTimeout(slowHint);
       if (btn) btn.disabled = false;
     }
   }

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import hmac
 import io
 import json
@@ -333,9 +334,11 @@ def save_prices(payload: Dict[str, Any]) -> Dict[str, Any]:
     tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, CONFIG_PATH)
     load_prices(force=True)
-    # 价格变了，所有已算好的聚合（含内存 items）都要重算
+    # 价格变了只需按已有 token 重算费用，不用重扫数据库
+    if _FULL_ITEMS:
+        _reprice_items(_FULL_ITEMS)
     cache_clear()
-    reset_full_items()
+    _save_items_cache()
     return {"currency": currency, "entries": entries, "profiles": profiles}
 
 
@@ -686,26 +689,121 @@ def pack_mstat(mid: str, st: Dict[str, Any], denom_tokens: int = 0) -> Dict[str,
 
 
 # ── aggregation core ─────────────────────────────────────────────────────────
+# 首屏慢的根因：重启后内存里的解析结果全部丢弃，第一个请求要从头扫一遍 2.1 GB 的库
+# （message 全表 json_extract + part 全表 GROUP BY，冷盘实测 10s 以上）。
+# 现在把解析结果落到 .cache/，重启后只按 id 增量补新消息——这两条查询都走索引。
 
 _FULL_ITEMS: Optional[List[Dict[str, Any]]] = None
 _FULL_META: Optional[Dict[str, Any]] = None
 _FULL_ITEMS_AT = 0.0
 _FULL_ITEMS_TTL = 180.0  # 一次全量扫描后，各时间范围共用内存结果
 _FULL_INDEX: Dict[str, int] = {}  # message id → _FULL_ITEMS 下标，增量刷新时用来原地覆盖
-_FULL_HWM = 0  # 已加载消息里最大的 time_created
-_FULL_LOADED_AT = 0.0  # 上次整库重读的时间
-_FULL_FULL_RELOAD = 1800.0  # 增量最多连用这么久，之后整库重算一次兜住历史删改
-_FULL_OVERLAP_MS = 15 * 60 * 1000  # 增量回读窗口：让上次还在流式中的消息被正确覆盖
+_FULL_LAST_ID = ""  # 已加载消息里最大的 id（增量水位，id 基本按写入顺序递增）
+_FULL_MSG_COUNT = 0  # 上次加载时 message 表总行数，用来发现历史删除
+_FULL_TAIL_N = 60  # 每次刷新重读最新 N 条，兜住流式消息的原地更新
+_FULL_LOAD_LOCK = threading.Lock()
+_CACHE_SIG: Optional[Tuple[int, str, Any]] = None  # 缓存里存的状态；一致就不用重写
+
+CACHE_DIR = FRONTEND_ROOT / ".cache"
+ITEMS_CACHE_PATH = CACHE_DIR / "items-v1.json.gz"
+ITEMS_CACHE_VER = 1
 
 
 def reset_full_items() -> None:
-    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT, _FULL_INDEX, _FULL_HWM, _FULL_LOADED_AT
+    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT, _FULL_INDEX
+    global _FULL_LAST_ID, _FULL_MSG_COUNT, _CACHE_SIG
     _FULL_ITEMS = None
     _FULL_META = None
     _FULL_ITEMS_AT = 0.0
     _FULL_INDEX = {}
-    _FULL_HWM = 0
-    _FULL_LOADED_AT = 0.0
+    _FULL_LAST_ID = ""
+    _FULL_MSG_COUNT = 0
+    _CACHE_SIG = None
+    try:
+        ITEMS_CACHE_PATH.unlink()
+    except OSError:
+        pass
+
+
+def _reprice_items(items: List[Dict[str, Any]]) -> None:
+    """价格表变了只需按已有 token 重算费用，不必重扫数据库。"""
+    load_prices()
+    for it in items:
+        cost, priced = calc_cost(
+            it.get("provider") or "",
+            it.get("model") or "",
+            int(it.get("input") or 0),
+            int(it.get("output") or 0) + int(it.get("reasoning") or 0),
+            int(it.get("cache_read") or 0),
+            int(it.get("cache_write") or 0),
+            int(it.get("msg_time") or 0),
+        )
+        it["cost"] = cost
+        it["priced"] = priced
+
+
+def _cache_sig() -> Tuple[int, str, Any]:
+    return (_FULL_MSG_COUNT, _FULL_LAST_ID, _PRICE_STATE.get("mtime"))
+
+
+def _save_items_cache() -> None:
+    global _CACHE_SIG
+    if _FULL_ITEMS is None or _FULL_META is None:
+        return
+    payload = {
+        "ver": ITEMS_CACHE_VER,
+        "server": VERSION,
+        "db": str(MIMO_DB_PATH),
+        "prices_mtime": _PRICE_STATE.get("mtime"),
+        "msg_count": _FULL_MSG_COUNT,
+        "last_id": _FULL_LAST_ID,
+        "saved_at": int(time.time() * 1000),
+        "meta": _FULL_META,
+        "items": _FULL_ITEMS,
+    }
+    try:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        # 一次性序列化再压：直接 json.dump 进 gzip 会写上千次小分片，慢 5 倍
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        tmp = ITEMS_CACHE_PATH.with_name(ITEMS_CACHE_PATH.name + ".tmp")
+        tmp.write_bytes(gzip.compress(raw, 1))
+        os.replace(tmp, ITEMS_CACHE_PATH)
+        _CACHE_SIG = _cache_sig()
+    except (OSError, TypeError, ValueError):
+        pass  # 缓存写不进去不影响统计，只是下次仍要全量扫
+
+
+def _load_items_cache() -> bool:
+    """从磁盘读回上次的解析结果；版本/库路径不一致就当没命中。"""
+    global _FULL_ITEMS, _FULL_META, _FULL_INDEX, _FULL_LAST_ID, _FULL_MSG_COUNT, _CACHE_SIG
+    load_prices()
+    try:
+        doc = json.loads(gzip.decompress(ITEMS_CACHE_PATH.read_bytes()))
+    except (OSError, ValueError, EOFError):
+        return False
+    if (
+        not isinstance(doc, dict)
+        or doc.get("ver") != ITEMS_CACHE_VER
+        or doc.get("server") != VERSION
+        or doc.get("db") != str(MIMO_DB_PATH)
+    ):
+        return False
+    items = doc.get("items")
+    meta = doc.get("meta")
+    if not isinstance(items, list) or not items or not isinstance(meta, dict):
+        return False
+
+    _FULL_ITEMS = items
+    _FULL_META = meta
+    _FULL_INDEX = {it["_id"]: i for i, it in enumerate(items)}
+    _FULL_LAST_ID = str(doc.get("last_id") or "")
+    _FULL_MSG_COUNT = int(doc.get("msg_count") or 0)
+    if doc.get("prices_mtime") != _PRICE_STATE.get("mtime"):
+        _reprice_items(items)
+        _CACHE_SIG = None  # 费用按新价格重算过，落盘时要写成新的
+    else:
+        _CACHE_SIG = _cache_sig()
+    return True
 
 
 def _load_session_meta() -> Dict[str, Any]:
@@ -793,21 +891,68 @@ def _item_from_row(r, view, first_parts: Dict[str, int]) -> Optional[Dict[str, A
     return item
 
 
+def first_part_times_for_ids(conn: sqlite3.Connection, ids: List[str]) -> Dict[str, int]:
+    """按 message id 取首个 part 时间。走 part_message_id_id_idx，比全表 GROUP BY 快两个数量级。"""
+    out: Dict[str, int] = {}
+    if not ids:
+        return out
+    c = conn.cursor()
+    for i in range(0, len(ids), 400):
+        chunk = ids[i : i + 400]
+        marks = ",".join("?" * len(chunk))
+        try:
+            rows = c.execute(
+                "SELECT message_id, MIN(time_created) FROM part "
+                f"WHERE message_id IN ({marks}) GROUP BY message_id",
+                chunk,
+            ).fetchall()
+        except sqlite3.Error:
+            return out
+        for mid, first in rows:
+            if mid and first:
+                out[mid] = int(first)
+    return out
+
+
 def _refresh_full_items_incremental() -> bool:
-    """只补高水位之后（含一小段重叠）的消息，按 id 原地覆盖。返回 False 表示要整库重读。"""
-    global _FULL_ITEMS, _FULL_META, _FULL_INDEX, _FULL_HWM
-    since = max(0, _FULL_HWM - _FULL_OVERLAP_MS)
+    """只补 id 水位之后的新消息 + 最新几十条（覆盖流式中被改写的那条）。
+
+    返回 False 表示缓存不可信（水位缺失或有消息被删），需要整库重扫。
+    """
+    global _FULL_ITEMS, _FULL_META, _FULL_INDEX, _FULL_LAST_ID, _FULL_MSG_COUNT
+
+    if not _FULL_LAST_ID:
+        return False
+
     conn = open_db()
     try:
         c = conn.cursor()
-        c.execute(
+        count = int(c.execute("SELECT COUNT(*) FROM message").fetchone()[0])
+        if _FULL_MSG_COUNT and count < _FULL_MSG_COUNT:
+            return False  # 有历史消息被删掉，增量补不回来，交给整库重扫
+        tail = [
+            r[0]
+            for r in c.execute(
+                "SELECT id FROM message ORDER BY id DESC LIMIT ?", (_FULL_TAIL_N,)
+            )
+        ]
+        rows: Dict[str, Any] = {}
+        # id 走 sqlite_autoindex_message_1；不用 time_created 是因为那列没有单列索引
+        for r in c.execute(
             "SELECT id, session_id, data, time_created FROM message "
-            "WHERE time_created >= ? AND json_extract(data, '$.role') = 'assistant' "
-            "ORDER BY time_created",
-            (since,),
-        )
-        rows = c.fetchall()
-        first_parts = first_part_times(conn, start_ms=since)
+            "WHERE id > ? AND json_extract(data, '$.role') = 'assistant'",
+            (_FULL_LAST_ID,),
+        ):
+            rows[r["id"]] = r
+        if tail:
+            marks = ",".join("?" * len(tail))
+            for r in c.execute(
+                "SELECT id, session_id, data, time_created FROM message "
+                f"WHERE id IN ({marks})",
+                tail,
+            ):
+                rows[r["id"]] = r
+        first_parts = first_part_times_for_ids(conn, list(rows))
         meta = _load_session_meta()
     finally:
         conn.close()
@@ -815,15 +960,13 @@ def _refresh_full_items_incremental() -> bool:
     load_prices()
     view = _meta_view(meta["sessions"])
     added = 0
-    hwm = _FULL_HWM
-    for r in rows:
+    for mid, r in rows.items():
         item = _item_from_row(r, view, first_parts)
         if item is None:
             continue
-        hwm = max(hwm, int(r["time_created"] or 0))
-        pos = _FULL_INDEX.get(item["_id"])
+        pos = _FULL_INDEX.get(mid)
         if pos is None:
-            _FULL_INDEX[item["_id"]] = len(_FULL_ITEMS)
+            _FULL_INDEX[mid] = len(_FULL_ITEMS)
             _FULL_ITEMS.append(item)
             added += 1
         else:
@@ -832,81 +975,112 @@ def _refresh_full_items_incremental() -> bool:
         _FULL_ITEMS.sort(key=lambda x: x["time"])
         _FULL_INDEX = {it["_id"]: i for i, it in enumerate(_FULL_ITEMS)}
     _FULL_META = meta
-    _FULL_HWM = hwm
+    _FULL_LAST_ID = tail[0] if tail else _FULL_LAST_ID
+    _FULL_MSG_COUNT = count
     return True
 
 
-def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
-    """全量 assistant token 行（带内存缓存，供各 range 复用）。
-
-    过期后先增量补新消息（消息基本只增不改），只有首次加载、
-    显式清空、或增量连续用了半小时才整库重读一次。
-    """
-    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT, _FULL_INDEX, _FULL_HWM, _FULL_LOADED_AT
-    now = time.time()
-    if (
-        not force
-        and _FULL_ITEMS is not None
-        and _FULL_META is not None
-        and now - _FULL_ITEMS_AT < _FULL_ITEMS_TTL
-    ):
-        return _FULL_ITEMS
-
-    need_full = (
-        force
-        or _FULL_ITEMS is None
-        or _FULL_META is None
-        or now - _FULL_LOADED_AT > _FULL_FULL_RELOAD
-    )
-    if not need_full:
-        try:
-            _refresh_full_items_incremental()
-            _FULL_ITEMS_AT = now
-            return _FULL_ITEMS
-        except (sqlite3.Error, KeyError):
-            pass  # 增量失败就退回整库重读
+def rebuild_full_items() -> List[Dict[str, Any]]:
+    """整库重扫。只在新装、缓存失效、或发现消息被删时走这里（冷盘 10s 级）。"""
+    global _FULL_ITEMS, _FULL_META, _FULL_ITEMS_AT, _FULL_INDEX
+    global _FULL_LAST_ID, _FULL_MSG_COUNT, _CACHE_SIG
 
     conn = open_db()
     try:
         c = conn.cursor()
         # SQL 预过滤：只取 assistant，显著减少 JSON 解析量
         try:
-            c.execute(
+            rows = c.execute(
                 """
                 SELECT id, session_id, data, time_created
                 FROM message
                 WHERE json_extract(data, '$.role') = 'assistant'
                 """
-            )
-            rows = c.fetchall()
+            ).fetchall()
             if not rows:
                 raise sqlite3.OperationalError("empty json_extract")
         except Exception:
-            c.execute("SELECT id, session_id, data, time_created FROM message")
-            rows = c.fetchall()
+            rows = c.execute("SELECT id, session_id, data, time_created FROM message").fetchall()
         first_parts = first_part_times(conn)
         meta = _load_session_meta()
+        count = int(c.execute("SELECT COUNT(*) FROM message").fetchone()[0])
+        tail = [
+            r[0]
+            for r in c.execute("SELECT id FROM message ORDER BY id DESC LIMIT ?", (_FULL_TAIL_N,))
+        ]
     finally:
         conn.close()
 
     load_prices()
     view = _meta_view(meta["sessions"])
     items: List[Dict[str, Any]] = []
-    hwm = 0
     for r in rows:
         item = _item_from_row(r, view, first_parts)
         if item is None:
             continue
-        hwm = max(hwm, int(r["time_created"] or 0))
         items.append(item)
     items.sort(key=lambda x: x["time"])
     _FULL_ITEMS = items
     _FULL_META = meta
     _FULL_INDEX = {it["_id"]: i for i, it in enumerate(items)}
-    _FULL_HWM = hwm
-    _FULL_ITEMS_AT = now
-    _FULL_LOADED_AT = now
+    _FULL_LAST_ID = tail[0] if tail else ""
+    _FULL_MSG_COUNT = count
+    _CACHE_SIG = None  # 整库重扫的结果一定要落盘
+    _FULL_ITEMS_AT = time.time()
     return items
+
+
+def load_full_items(force: bool = False) -> List[Dict[str, Any]]:
+    """全部 assistant token 行（内存 + 磁盘缓存，供各 range 复用）。
+
+    启动时先读 .cache/ 里上次的解析结果，再按 id 增量补新消息；
+    只有缓存失效、版本/价格口径变化、或发现消息被删时才整库重扫。
+    """
+    global _FULL_ITEMS_AT
+    if (
+        not force
+        and _FULL_ITEMS is not None
+        and _FULL_META is not None
+        and time.time() - _FULL_ITEMS_AT < _FULL_ITEMS_TTL
+    ):
+        return _FULL_ITEMS
+
+    with _FULL_LOAD_LOCK:
+        # 等锁期间可能已被别的线程加载好
+        if (
+            not force
+            and _FULL_ITEMS is not None
+            and _FULL_META is not None
+            and time.time() - _FULL_ITEMS_AT < _FULL_ITEMS_TTL
+        ):
+            return _FULL_ITEMS
+
+        if force:
+            reset_full_items()
+        if _FULL_ITEMS is None:
+            _load_items_cache()
+
+        if _FULL_ITEMS is not None:
+            try:
+                ok = _refresh_full_items_incremental()
+            except (sqlite3.Error, KeyError):
+                ok = False
+            if not ok:
+                rebuild_full_items()
+        else:
+            rebuild_full_items()
+
+        _FULL_ITEMS_AT = time.time()
+        if _CACHE_SIG != _cache_sig():
+            _save_items_cache()
+        return _FULL_ITEMS or []
+
+
+def refresh_items_now() -> List[Dict[str, Any]]:
+    """手动刷新：跳过 TTL 走一次增量，不再整库重扫。"""
+    global _FULL_ITEMS_AT
+    _FULL_ITEMS_AT = 0.0
+    return load_full_items()
 
 
 def collect_rows(range_key: str, min_days: int = 0) -> List[Dict[str, Any]]:
@@ -2853,8 +3027,11 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/refresh":
                 cache_clear()
-                reset_full_items()
-                self._json({"ok": True, "cleared": True})
+                try:
+                    items = refresh_items_now()
+                    self._json({"ok": True, "cleared": True, "messages": len(items)})
+                except Exception as e:
+                    self._json({"ok": False, "error": str(e)}, 500)
                 return
 
             self._json({"ok": False, "error": "not found", "path": path}, 404)
@@ -2862,6 +3039,16 @@ class Handler(BaseHTTPRequestHandler):
             pass
         except ConnectionResetError:
             pass
+
+
+def _warm_up() -> None:
+    """后台预热：服务起来就先把数据读好，别让第一个请求卡在首屏。"""
+    t = time.perf_counter()
+    try:
+        items = load_full_items()
+        print(f"  预热   : {len(items)} 条记录，用时 {time.perf_counter() - t:.2f}s", flush=True)
+    except Exception as e:
+        print(f"  预热   : 失败（{e}），首个请求时再重试", flush=True)
 
 
 def main() -> None:
@@ -2911,6 +3098,8 @@ def main() -> None:
             pass
     print("  按 Ctrl+C 停止")
     print("=" * 56)
+
+    threading.Thread(target=_warm_up, name="warm-up", daemon=True).start()
 
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     try:
