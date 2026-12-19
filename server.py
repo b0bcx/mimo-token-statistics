@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.3.4"
+VERSION = "1.3.5"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -3606,7 +3606,7 @@ def plugin_timeseries(qs: Dict[str, str]) -> Dict[str, Any]:
         if m == "cost":
             return format_money(val) if (priced or val > 0) else "—"
         if m in ("tps",):
-            return f"{val:.1f} t/s"
+            return f"{val:.1f} tok/s"
         if m == "ttft_ms":
             return f"{int(round(val))}ms" if val < 1000 else f"{val / 1000:.1f}s"
         return format_token_lx(val)

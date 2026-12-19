@@ -156,7 +156,7 @@
       const status = data?.status || "idle";
       const hit = Math.max(0, Math.min(100, Number(data?.today?.cache_hit) || 0));
       const num = live != null ? Number(live).toFixed(0) : "—";
-      const tag = status === "live" ? "t/s 实时" : status === "recent" ? "t/s 近期" : "t/s 今日";
+      const tag = status === "live" ? "tok/s 实时" : status === "recent" ? "tok/s 近期" : "tok/s 今日";
       const r = 30, c = 2 * Math.PI * r;
       const dash = (hit / 100) * c;
       const strokeColor = status === "live" ? "var(--green)" : status === "recent" ? "var(--accent)" : "var(--blue)";
@@ -178,7 +178,7 @@
       const status = data?.status || "idle";
       const statusText = status === "live" ? "实时活跃" : status === "recent" ? "近期活跃" : "今日基线";
       const liveTps = data?.live_tps ?? data?.today?.tps;
-      const tpsText = liveTps != null ? `${Number(liveTps).toFixed(1)} t/s` : "—";
+      const tpsText = liveTps != null ? `${Number(liveTps).toFixed(1)} tok/s` : "—";
       const ttft = data?.live_ttft_ms ?? data?.today?.ttft_ms;
       const hit = data?.today?.cache_hit ?? 0;
       const activeCnt = data?.active_count || 0;
@@ -206,13 +206,13 @@
         ? projects.slice(0, 3).map((p) => ({
             name: p.project,
             meta: `${p.model ? p.model + " · " : ""}${fmtAge(p.age_ms)}`,
-            val: p.tps != null ? `${Number(p.tps).toFixed(1)} t/s` : "—",
+            val: p.tps != null ? `${Number(p.tps).toFixed(1)} tok/s` : "—",
             num: Number(p.tps) || 0,
           }))
         : topModels.slice(0, 3).map((m) => ({
             name: m.model,
             meta: `${m.n} 次`,
-            val: `${Number(m.tps).toFixed(1)} t/s`,
+            val: `${Number(m.tps).toFixed(1)} tok/s`,
             num: Number(m.tps) || 0,
           }));
 
@@ -253,7 +253,7 @@
           <div class="rows">${rowsHtml}</div>
           <div class="foot">
             <span>今日 <strong>${data?.today?.tokens_fmt || "0"}</strong> · <strong>${data?.today?.turns || 0}</strong> 轮</span>
-            <span>均速 <strong>${data?.today?.tps != null ? Number(data.today.tps).toFixed(1) + " t/s" : "—"}</strong></span>
+            <span>均速 <strong>${data?.today?.tps != null ? Number(data.today.tps).toFixed(1) + " tok/s" : "—"}</strong></span>
           </div>
         </div>`;
 

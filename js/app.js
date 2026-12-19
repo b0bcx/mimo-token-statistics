@@ -154,7 +154,7 @@
   }
 
   // ── utils ─────────────────────────────────────────────────
-  const APP_VERSION = "1.3.4"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
+  const APP_VERSION = "1.3.5"; // 与 server.py 的 VERSION 对齐，用于发现「服务未重启」
 
   const settingsOpen = () =>
     !!document.querySelector("#settings-modal")?.classList.contains("open");
@@ -196,7 +196,7 @@
   function formatTps(v) {
     const n = Number(v);
     if (!n) return "—";
-    return `${round1(n)} t/s`;
+    return `${round1(n)} tok/s`;
   }
 
   // 一条价目都没匹配上时显示「—」，避免把未配价读成免费
@@ -206,7 +206,7 @@
     return obj.cost_fmt || money(obj.cost);
   }
 
-  // 「预估速度 / 首字」的值：`130.4 t/s · 2.9s`，和悬浮卡片保持同一写法
+  // 「预估速度 / 首字」的值：`130.4 tok/s · 2.9s`，和悬浮卡片保持同一写法
   function speedPair(obj) {
     return `${formatTps(obj?.tps)} · ${formatMs(obj?.ttft_ms)}`;
   }

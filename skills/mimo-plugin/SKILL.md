@@ -190,7 +190,7 @@ MimoPlugin.ui.toggle();                      // 展开/收起切换
 MimoPlugin.ui.notify("已保存", "success");    // 轻提示："info" | "success" | "warn" | "error"
 MimoPlugin.utils.formatTokens(12345678);     // "1234.57万"
 MimoPlugin.utils.formatMoney(44.32, "¥");    // "¥44.32"
-MimoPlugin.utils.formatTps(128.4);           // "128.4 t/s"
+MimoPlugin.utils.formatTps(128.4);           // "128.4 tok/s"
 MimoPlugin.utils.formatMs(1450);             // "1.5s"
 ```
 
@@ -257,7 +257,7 @@ MimoPlugin.utils.formatMs(1450);             // "1.5s"
     let data = null;
 
     function render() {
-      const tps = data?.totals?.tps ? Number(data.totals.tps).toFixed(0) + " t/s" : "—";
+      const tps = data?.totals?.tps ? Number(data.totals.tps).toFixed(0) + " tok/s" : "—";
       if (!expanded) {
         root.innerHTML = `<div class="orb" data-drag-handle>${tps}</div>`;
       } else {

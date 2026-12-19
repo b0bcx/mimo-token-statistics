@@ -116,7 +116,7 @@
   function formatTps(v) {
     const n = Number(v);
     if (!n || !Number.isFinite(n)) return "—";
-    return `${n.toFixed(1)} t/s`;
+    return `${n.toFixed(1)} tok/s`;
   }
 
   function formatMs(ms) {
