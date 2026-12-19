@@ -212,6 +212,23 @@
     return costLabel(obj) + (avg ? ` / ${avg}` : "");
   }
 
+  // 行内速度：`103.8 t/s · 首字 4.2s`，缺哪项就少哪项
+  function speedInline(obj) {
+    const tps = Number(obj?.tps) || 0;
+    const ttft = Number(obj?.ttft_ms) || 0;
+    const parts = [];
+    if (tps > 0) parts.push(formatTps(tps));
+    if (ttft > 0) parts.push(`首字 ${formatMs(ttft)}`);
+    return parts.join(" · ");
+  }
+
+  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度/首字 · 占比
+  function rankMetaLine(fmt, share, obj) {
+    return [fmt, costInline(obj), speedInline(obj), formatShare(share)]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
   // 悬浮卡片/详情面板里的费用：说清「未配价」，而不是甩一个横杠让人猜
   function costText(obj) {
     if (!obj) return "—";
@@ -649,9 +666,7 @@
           <div class="tt-title">${escapeHtml(d.date)}${d.is_today ? " · 今天" : ""}</div>
           <div class="tt-row"><span>消耗</span><strong>${formatTok(d.tokens)}（${exact(d.tokens)}）</strong></div>
           <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d)}</strong></div>
-          <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(d.tps)}</strong></div>
-          <div class="tt-row"><span>首 token</span><strong>${formatMs(d.ttft_ms)}</strong></div>
-          <div class="tt-row"><span>请求 / 次均</span><strong>${exact(d.turns)} 次/${d.avg_fmt || formatTok(d.turns ? d.tokens / d.turns : 0)}</strong></div>
+          <div class="tt-row"><span>预估速度 / 首字</span><strong>${formatTps(d.tps)} · ${formatMs(d.ttft_ms)}</strong></div>
           <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(d.input)} / ${formatTok(d.output)} / ${formatTok(d.cache)}</strong></div>
           <div class="tt-row"><span>命中率</span><strong>${d.cache_hit ?? 0}%</strong></div>
           ${models.map((m) => `<div class="tt-row"><span>${escapeHtml(m.model)}</span><strong>${m.share}%</strong></div>`).join("")}`;
@@ -704,17 +719,6 @@
       .filter(Boolean);
   }
 
-  // 每日消耗 / 时段活跃展开后的模型行：和模型用量一样，把请求·速度·首字收成一行灰色小字
-  function modelRowSub(m) {
-    const turns = Number(m?.turns) || 0;
-    const tokens = Number(m?.tokens) || 0;
-    const parts = [];
-    if (turns) parts.push(`${exact(turns)} 次/${m.avg_fmt || formatTok(tokens / turns)}`);
-    if (Number(m?.tps) > 0) parts.push(formatTps(m.tps));
-    if (Number(m?.ttft_ms) > 0) parts.push(`首字 ${formatMs(m.ttft_ms)}`);
-    return parts.join(" · ");
-  }
-
   function modelDetailHoverHtml(d) {
     const tokens = Number(d.tokens) || 0;
     const share = Number(d.share) || 0;
@@ -724,9 +728,9 @@
       <div class="hc-title">${escapeHtml(d.model || "")}</div>
       <div class="hc-row"><span>消耗</span><strong>${formatTok(tokens)}（${exact(tokens)}）</strong></div>
       <div class="hc-row"><span>预估费用 / 次均</span><strong>${costWithAvg(d)}</strong></div>
+      ${tps ? `<div class="hc-row"><span>预估速度 / 首字</span><strong>${formatTps(tps)} · ${formatMs(d.ttft_ms)}</strong></div>` : ""}
       <div class="hc-row"><span>占比</span><strong>${share}%</strong></div>
       ${turns ? `<div class="hc-row"><span>请求 / 次均</span><strong>${exact(turns)} 次/${formatTok(tokens / turns)}</strong></div>` : ""}
-      ${tps ? `<div class="hc-row"><span>速度 / 首字</span><strong>${formatTps(tps)} · ${formatMs(d.ttft_ms)}</strong></div>` : ""}
       <div class="hc-row"><span>入/出/缓存</span><strong>${formatTok(Number(d.input) || 0)} / ${formatTok(Number(d.output) || 0)} / ${formatTok(Number(d.cache) || 0)}</strong></div>
       <div class="hc-row"><span>命中率</span><strong>${Number(d.cache_hit) || 0}%</strong></div>`;
   }
@@ -767,7 +771,6 @@
     const statsEl = $("#day-detail-stats");
     if (dateEl) dateEl.textContent = title;
     if (statsEl) {
-      const avg = payload.avg_fmt || formatTok(payload.turns ? payload.tokens / payload.turns : 0);
       setHtmlAnimated(
         statsEl,
         `
@@ -776,8 +779,6 @@
           <div class="ss-item"><span class="ss-l">预估费用 / 次均</span><span class="ss-v">${costWithAvg(payload)}</span></div>
           <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(payload.tps)}</span></div>
           <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(payload.ttft_ms)}</span></div>
-          <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(payload.turns)}</span></div>
-          <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${payload.cache_hit ?? 0}%</span></div>
         </div>
         <div class="ss-io"><span>入 ${formatTok(payload.input)}</span><span>出 ${formatTok(payload.output)}</span><span>缓存 ${formatTok(payload.cache)}</span></div>`
@@ -795,10 +796,9 @@
       .map((m, i) =>
         rankRow({
           name: m.model,
-          meta: `${m.fmt || formatTok(m.tokens)} · ${costInline(m)} · ${formatShare(m.share)}`,
+          meta: rankMetaLine(m.fmt || formatTok(m.tokens), m.share, m),
           pct: m.share,
           fillClass: `model-${i % 4}`,
-          sub: modelRowSub(m),
           dataAttrs: modelHoverAttrs(m),
         })
       )
@@ -1025,9 +1025,7 @@
         <div class="tt-title">${String(h).padStart(2, "0")}:00</div>
         <div class="tt-row"><span>消耗</span><strong>${formatTok(item.tokens)}（${exact(item.tokens)}）</strong></div>
         <div class="tt-row"><span>预估费用 / 次均</span><strong>${costWithAvg(item)}</strong></div>
-        <div class="tt-row"><span>预估生成速度</span><strong>${formatTps(item.tps)}</strong></div>
-        <div class="tt-row"><span>首 token</span><strong>${formatMs(item.ttft_ms)}</strong></div>
-        <div class="tt-row"><span>请求 / 次均</span><strong>${exact(item.turns)} 次/${item.avg_fmt || formatTok(item.turns ? item.tokens / item.turns : 0)}</strong></div>
+        <div class="tt-row"><span>预估速度 / 首字</span><strong>${formatTps(item.tps)} · ${formatMs(item.ttft_ms)}</strong></div>
         <div class="tt-row"><span>入/出/缓存</span><strong>${formatTok(tin)} / ${formatTok(tout)} / ${formatTok(tcache)}</strong></div>
         <div class="tt-row"><span>命中率</span><strong>${item.cache_hit ?? 0}%</strong></div>
         ${stacks
@@ -1266,7 +1264,6 @@
       }
     }
     if (statsEl) {
-      const avg = h.avg_fmt || formatTok(h.turns ? h.tokens / h.turns : 0);
       setHtmlAnimated(
         statsEl,
         `
@@ -1275,8 +1272,6 @@
           <div class="ss-item"><span class="ss-l">预估费用 / 次均</span><span class="ss-v">${costWithAvg(h)}</span></div>
           <div class="ss-item"><span class="ss-l">预估生成速度</span><span class="ss-v">${formatTps(h.tps)}</span></div>
           <div class="ss-item"><span class="ss-l">首 token</span><span class="ss-v">${formatMs(h.ttft_ms)}</span></div>
-          <div class="ss-item"><span class="ss-l">请求</span><span class="ss-v">${exact(h.turns)}</span></div>
-          <div class="ss-item"><span class="ss-l">次均</span><span class="ss-v">${escapeHtml(avg)}</span></div>
           <div class="ss-item"><span class="ss-l">命中率</span><span class="ss-v">${h.cache_hit ?? 0}%</span></div>
         </div>
         <div class="ss-io"><span>入 ${formatTok(h.input || 0)}</span><span>出 ${formatTok(h.output || 0)}</span><span>缓存 ${formatTok(h.cache || 0)}</span></div>`
@@ -1295,10 +1290,9 @@
         const share = round1((s.tokens / sum) * 100);
         return rankRow({
           name: s.model,
-          meta: `${s.fmt || formatTok(s.tokens)} · ${costInline(s)} · ${formatShare(share)}`,
+          meta: rankMetaLine(s.fmt || formatTok(s.tokens), share, s),
           pct: share,
           fillClass: `model-${i % 4}`,
-          sub: modelRowSub({ ...s, share }),
           dataAttrs: modelHoverAttrs({ ...s, share }),
         });
       })

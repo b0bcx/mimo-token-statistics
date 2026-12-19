@@ -1328,6 +1328,10 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   letter-spacing: 0.01em;
+  /* 摘要变长后（消耗·费用/次均·速度/首字·占比）窄屏时截断，别把卡片撑破 */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rank-meta strong {
   color: var(--text);
