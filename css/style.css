@@ -1654,21 +1654,6 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   align-items: center;
 }
 .modal-scope:empty { display: none; }
-.modal-scope .scope-tag {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 11px;
-  font-weight: 600;
-}
-.modal-scope .scope-day {
-  color: var(--text-3);
-}
-.modal-scope .scope-sep {
-  color: var(--text-3);
-  opacity: 0.6;
-}
 .modal-head .btn.icon { flex-shrink: 0; width: 32px; height: 32px; }
 .modal-body {
   padding: 16px 18px 22px;
