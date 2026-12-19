@@ -206,6 +206,12 @@
     return obj.cost_fmt || money(obj.cost);
   }
 
+  // 行内费用：`¥38.69 / ¥0.014`，次均直接跟在斜杠后面，不再写「次均」二字
+  function costInline(obj) {
+    const avg = avgCost(obj);
+    return costLabel(obj) + (avg ? ` / ${avg}` : "");
+  }
+
   // 悬浮卡片/详情面板里的费用：说清「未配价」，而不是甩一个横杠让人猜
   function costText(obj) {
     if (!obj) return "—";
@@ -789,7 +795,7 @@
       .map((m, i) =>
         rankRow({
           name: m.model,
-          meta: `${m.fmt || formatTok(m.tokens)} · ${costLabel(m)} · ${formatShare(m.share)}`,
+          meta: `${m.fmt || formatTok(m.tokens)} · ${costInline(m)} · ${formatShare(m.share)}`,
           pct: m.share,
           fillClass: `model-${i % 4}`,
           sub: modelRowSub(m),
@@ -1289,7 +1295,7 @@
         const share = round1((s.tokens / sum) * 100);
         return rankRow({
           name: s.model,
-          meta: `${s.fmt || formatTok(s.tokens)} · ${costLabel(s)} · ${formatShare(share)}`,
+          meta: `${s.fmt || formatTok(s.tokens)} · ${costInline(s)} · ${formatShare(share)}`,
           pct: share,
           fillClass: `model-${i % 4}`,
           sub: modelRowSub({ ...s, share }),
@@ -1400,7 +1406,7 @@
         const open = state.openModel === m.model;
         return rankRow({
           name: m.model,
-          meta: `${m.fmt} · ${costLabel(m)} · ${formatShare(m.share)}`,
+          meta: `${m.fmt} · ${costInline(m)} · ${formatShare(m.share)}`,
           pct: m.share,
           sub: `${m.turns} 次/${m.avg_fmt} · ${formatTps(m.tps)} · 首字 ${formatMs(m.ttft_ms)}`,
           fillClass: `model-${i % 4}`,
@@ -1465,7 +1471,7 @@
         const open = state.openProject === p.name;
         return rankRow({
           name: p.name,
-          meta: `${p.fmt} · ${costLabel(p)} · ${formatShare(p.share)}`,
+          meta: `${p.fmt} · ${costInline(p)} · ${formatShare(p.share)}`,
           pct: p.share,
           sub: `${p.sessions} 会话 · ${p.turns} 轮 · ${formatTps(p.tps)}${p.path ? " · " + shortPath(p.path) : ""}`,
           id: p.name,
