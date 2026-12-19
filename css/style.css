@@ -1087,6 +1087,12 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   font-weight: 600;
   flex-shrink: 0;
 }
+/* 一对价格里的次均：只降字号、不改颜色，斜杠一起缩小形成配对 */
+.cost-sub {
+  font-size: 0.82em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
 
 /* ── Mid grids ───────────────────────────────────────────── */
 .top-grid {

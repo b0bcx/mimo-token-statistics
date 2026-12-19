@@ -206,23 +206,18 @@
     return obj.cost_fmt || money(obj.cost);
   }
 
-  // 行内费用：`¥38.69 / ¥0.014`，次均直接跟在斜杠后面，不再写「次均」二字
-  function costInline(obj) {
-    const avg = avgCost(obj);
-    return costLabel(obj) + (avg ? ` / ${avg}` : "");
-  }
-
   // 行内速度：只保留生成速度，首字留给悬浮卡片
   function speedInline(obj) {
     const tps = Number(obj?.tps) || 0;
     return tps > 0 ? formatTps(tps) : "";
   }
 
-  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度 · 占比
-  function rankMetaLine(fmt, share, obj) {
-    return [fmt, costInline(obj), speedInline(obj), formatShare(share)]
-      .filter(Boolean)
-      .join(" · ");
+  // 进度条行的一行摘要：消耗 · 费用/次均 · 速度 · 占比（费用加粗、次均小一号、占比弱化）
+  function rankMetaHtml(fmt, share, obj) {
+    const parts = [escapeHtml(fmt), escapeHtml(costLabel(obj)) + avgSpan(obj)];
+    const speed = speedInline(obj);
+    if (speed) parts.push(escapeHtml(speed));
+    return `<strong>${parts.filter(Boolean).join(" · ")}</strong> · ${escapeHtml(formatShare(share))}`;
   }
 
   // 悬浮卡片/详情面板里的费用：说清「未配价」，而不是甩一个横杠让人猜
@@ -242,10 +237,15 @@
     return money(cost / turns);
   }
 
-  // 「¥14.39 / ¥0.12」的统一写法：省钱不塞汉字，两个数字同色同重，靠标签的斜杠配对说明
+  // 「¥14.39 / ¥0.12」的统一写法：次均只降字号、不换颜色，斜杠跟着它一起缩小形成配对
   function costWithAvg(obj) {
+    return escapeHtml(costText(obj)) + avgSpan(obj);
+  }
+
+  // 次均那半个片段（含斜杠），供各类模板复用
+  function avgSpan(obj) {
     const avg = avgCost(obj);
-    return escapeHtml(costText(obj)) + (avg ? ` / ${avg}` : "");
+    return avg ? ` <span class="cost-sub">/ ${avg}</span>` : "";
   }
 
   // 速度/首字是逐请求中位数，跨时段/跨天合并时按采样数加权，得到整体近似值
@@ -798,7 +798,7 @@
       .map((m, i) =>
         rankRow({
           name: m.model,
-          meta: rankMetaLine(m.fmt || formatTok(m.tokens), m.share, m),
+          metaHtml: rankMetaHtml(m.fmt || formatTok(m.tokens), m.share, m),
           pct: m.share,
           fillClass: `model-${i % 4}`,
           dataAttrs: modelHoverAttrs(m),
@@ -1297,7 +1297,7 @@
         const share = round1((s.tokens / sum) * 100);
         return rankRow({
           name: s.model,
-          meta: rankMetaLine(s.fmt || formatTok(s.tokens), share, s),
+          metaHtml: rankMetaHtml(s.fmt || formatTok(s.tokens), share, s),
           pct: share,
           fillClass: `model-${i % 4}`,
           dataAttrs: modelHoverAttrs({ ...s, share }),
@@ -1320,10 +1320,10 @@
   }
 
   // ── rank rows ─────────────────────────────────────────────
-  function rankRow({ name, meta, pct, sub, fillClass = "", id = "", kind = "", open = false, detail = "", dataAttrs = "" }) {
-    // meta: "6.91亿 · 72.1%" → 消耗加粗、占比弱化
-    let metaHtml = escapeHtml(meta || "");
-    const m = (meta || "").match(/^(.*?)( · )([\d.]+%)(.*)$/);
+  function rankRow({ name, meta, metaHtml: metaHtmlIn, pct, sub, fillClass = "", id = "", kind = "", open = false, detail = "", dataAttrs = "" }) {
+    // meta: "6.91亿 · 72.1%" → 消耗加粗、占比弱化；metaHtml 由调用方自行拼好并转义
+    let metaHtml = typeof metaHtmlIn === "string" ? metaHtmlIn : escapeHtml(meta || "");
+    const m = !metaHtmlIn && (meta || "").match(/^(.*?)( · )([\d.]+%)(.*)$/);
     if (m) {
       metaHtml = `<strong>${escapeHtml(m[1])}</strong>${m[2]}${escapeHtml(m[3])}${escapeHtml(m[4] || "")}`;
     }
@@ -1407,7 +1407,7 @@
         const open = state.openModel === m.model;
         return rankRow({
           name: m.model,
-          meta: `${m.fmt} · ${costInline(m)} · ${formatShare(m.share)}`,
+          metaHtml: rankMetaHtml(m.fmt, m.share, m),
           pct: m.share,
           sub: `${m.turns} 次/${m.avg_fmt} · ${formatTps(m.tps)} · 首字 ${formatMs(m.ttft_ms)}`,
           fillClass: `model-${i % 4}`,
@@ -1472,7 +1472,7 @@
         const open = state.openProject === p.name;
         return rankRow({
           name: p.name,
-          meta: `${p.fmt} · ${costInline(p)} · ${formatShare(p.share)}`,
+          metaHtml: rankMetaHtml(p.fmt, p.share, p),
           pct: p.share,
           sub: `${p.sessions} 会话 · ${p.turns} 轮 · ${formatTps(p.tps)}${p.path ? " · " + shortPath(p.path) : ""}`,
           id: p.name,
@@ -1789,7 +1789,7 @@
         kpis.innerHTML = `
           <div class="dk"><div class="l">消耗</div><div class="v">${t.fmt}</div></div>
           <div class="dk"><div class="l">费用 / 次均</div><div class="v v-sm">${escapeHtml(costText(t))}${
-            perTurnCost ? ` / ${perTurnCost}` : ""
+            perTurnCost ? ` <span class="cost-sub">/ ${perTurnCost}</span>` : ""
           }</div></div>
           <div class="dk"><div class="l">请求 / 次均</div><div class="v v-sm">${exact(nTurns)} 次/${avgFmt}</div></div>
           <div class="dk dk-speed"><div class="l">速度 / 首字</div><div class="v v-sm">${formatTps(t.tps)} · ${formatMs(t.ttft_ms)}</div></div>
