@@ -232,6 +232,7 @@ html[data-theme="light"] .plugin-float:hover {
 .plugin-badge.tone-accent { background: var(--accent); color: #fff; border-color: transparent; }
 .plugin-badge.tone-green { background: var(--green); color: #fff; border-color: transparent; }
 .plugin-badge.tone-red { background: var(--red); color: #fff; border-color: transparent; }
+.plugin-badge.tone-yellow { background: var(--yellow); color: #111; border-color: transparent; }
 
 .plugin-err-overlay {
   position: absolute;

@@ -24,8 +24,14 @@
       width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
       box-shadow: 0 0 0 3px var(--accent-soft); flex-shrink: 0;
     }
+    .pill-dot.pulse { animation: dotPulse 2.4s ease-in-out infinite; }
+    @keyframes dotPulse {
+      0%, 100% { box-shadow: 0 0 0 3px var(--accent-soft); }
+      50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 12%, transparent); }
+    }
     .pill-label { font-size: 11.5px; font-weight: 550; color: var(--text-3); }
     .pill-val { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+    .pill-val.muted { font-size: 12px; color: var(--yellow); }
     .pill-delta { font-size: 11px; font-weight: 600; }
     .pill-delta.up { color: var(--red); }
     .pill-delta.down { color: var(--green); }
@@ -40,11 +46,22 @@
     .pill-btn:active { transform: scale(0.97); }
 
     /* Expanded panel */
-    .win { display: flex; flex-direction: column; height: 100%; padding: 12px 14px 11px; gap: 9px; }
+    .win { display: flex; flex-direction: column; height: 100%; padding: 12px 14px 11px; gap: 8px; }
     .win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .win-title-wrap { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
     .win-title { font-size: 12.5px; font-weight: 650; color: var(--text); white-space: nowrap; }
-    .win-total { font-size: 13px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .win-total { font-size: 13.5px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .win-total.muted { font-size: 11.5px; color: var(--yellow); }
+    .head-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .btn-icon {
+      width: 22px; height: 22px; border-radius: 999px; border: 0; padding: 0;
+      display: grid; place-items: center;
+      color: var(--text-3); background: transparent; cursor: pointer;
+      transition: color 0.14s, background 0.14s;
+    }
+    .btn-icon:hover { color: var(--text); background: var(--surface-2); }
+    .btn-icon.spinning svg { animation: spin 0.6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .btn-flat {
       height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
       font-size: 11px; font-weight: 550; color: var(--text-3); background: var(--surface-2);
@@ -52,41 +69,101 @@
     }
     .btn-flat:hover { color: var(--text); background: var(--surface-3); }
 
+    /* Chart container */
+    .chart-wrap {
+      position: relative; flex: 1; min-height: 92px;
+      display: flex; flex-direction: column;
+      padding: 6px 4px 4px; border-radius: 10px;
+      background: color-mix(in srgb, var(--surface-2) 34%, transparent);
+    }
+    .chart-legend {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 9.5px; color: var(--text-3); padding: 0 3px 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-legend-items { display: inline-flex; align-items: center; gap: 9px; }
+    .leg-item { display: inline-flex; align-items: center; gap: 4px; }
+    .leg-swatch { width: 6px; height: 6px; border-radius: 2px; }
     .chart {
       flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 2px;
-      padding: 4px 2px 0;
     }
     .bar-col {
       flex: 1; min-width: 0; height: 100%;
       display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
-      gap: 3px; position: relative;
+      gap: 3px; position: relative; cursor: pointer;
+    }
+    .bar-track {
+      width: 100%; flex: 1; min-height: 0;
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+      position: relative;
     }
     .bar {
-      width: 100%; max-width: 12px; border-radius: 3px 3px 2px 2px;
+      width: 100%; max-width: 11px; border-radius: 3px 3px 2px 2px;
       background: color-mix(in srgb, var(--accent) 34%, transparent);
-      transition: height 0.2s ease;
+      transition: height 0.22s ease, background 0.14s, transform 0.14s;
     }
-    .bar.now { background: var(--accent); }
-    .bar.peak { background: var(--red); }
-    .bar-col:hover .bar { background: var(--accent); transform: scaleX(1.08); }
-    .bar-col:hover .bar-x { color: var(--text-2); }
-    .bar-x { font-size: 8.5px; color: var(--text-3); height: 10px; }
+    .bar.peak { background: color-mix(in srgb, var(--yellow) 82%, var(--accent)); }
+    .bar.now {
+      background: var(--accent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+    }
+    .peak-dot {
+      position: absolute; top: -5px; left: 50%; transform: translateX(-50%);
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--yellow);
+      box-shadow: 0 0 0 1.5px var(--bg-elevated);
+      pointer-events: none;
+    }
+    .bar-col:hover .bar, .bar-col.active .bar {
+      background: var(--accent);
+      transform: scaleX(1.08);
+    }
+    .bar-x {
+      font-size: 8.5px; color: var(--text-3); height: 11px; line-height: 11px;
+      font-variant-numeric: tabular-nums; transition: color 0.12s;
+    }
+    .bar-x.now-lbl { color: var(--accent); font-weight: 700; }
+    .bar-col:hover .bar-x { color: var(--text); }
 
+    .chart-tip {
+      position: absolute; pointer-events: none; z-index: 10;
+      padding: 6px 8px; border-radius: 8px;
+      background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+      font-size: 10.5px; min-width: 122px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-tip[hidden] { display: none; }
+    .tip-h { font-weight: 700; color: var(--text); margin-bottom: 2px; }
+    .tip-r { display: flex; justify-content: space-between; gap: 10px; color: var(--text-3); line-height: 1.45; }
+    .tip-r strong { color: var(--text-2); font-weight: 600; }
+
+    .empty-banner {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      font-size: 11px; color: var(--text-3); pointer-events: none; padding: 12px; text-align: center;
+    }
+
+    /* Stats grid */
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .stat {
       padding: 6px 8px; border-radius: 9px;
       background: color-mix(in srgb, var(--surface-2) 56%, transparent);
-      display: flex; flex-direction: column; gap: 2px;
-      transition: background 0.14s, transform 0.14s;
+      display: flex; flex-direction: column; gap: 2px; min-width: 0;
+      transition: background 0.14s;
     }
-    .stat:hover { background: color-mix(in srgb, var(--surface-2) 85%, transparent); transform: translateY(-1px); }
-    .stat-l { font-size: 9.5px; color: var(--text-3); font-weight: 550; }
+    .stat:hover { background: color-mix(in srgb, var(--surface-2) 86%, transparent); }
+    .stat-l {
+      font-size: 9.5px; color: var(--text-3); font-weight: 550;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .stat-v {
-      font-size: 12px; font-weight: 700; color: var(--text);
+      font-size: 11.8px; font-weight: 700; color: var(--text);
       font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .stat-v.up { color: var(--red); }
     .stat-v.down { color: var(--green); }
+    .stat-sub { font-size: 9.5px; color: var(--text-3); font-weight: 500; }
   </style>
 </head>
 <body>
@@ -96,16 +173,30 @@
       "use strict";
       const root = document.getElementById("root");
       let expanded = false;
+      let inPip = false;
       let today = null;      // 今天按小时
-      let days = null;       // 今天 + 昨天
+      let yestHours = null;  // 昨天按小时（用于精确同时段累计）
       let overview = null;
-      let lastSig = "";
       let loading = false;
+      let loadError = false;
+
+      function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
 
       function fmtMoney(v) { return MimoPlugin.utils.formatMoney(Number(v) || 0); }
+      function moneySym() { return overview?.money?.symbol || MimoPlugin.utils.getContext()?.money?.symbol || "¥"; }
 
-      function deltaText(now, prev) {
-        if (!Number.isFinite(now) || !Number.isFinite(prev) || prev <= 0) return { text: "—", cls: "flat" };
+      function yestDateStr() {
+        const d = new Date();
+        d.setDate(d.getDate() - 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+
+      function deltaText(now, prev, hasPrevData) {
+        if (!hasPrevData || !Number.isFinite(now) || !Number.isFinite(prev) || prev <= 0) {
+          return { text: "无昨日", cls: "flat" };
+        }
         const pct = ((now - prev) / prev) * 100;
         if (Math.abs(pct) < 0.5) return { text: "持平", cls: "flat" };
         return pct > 0
@@ -121,33 +212,38 @@
         const todayCost = vals.reduce((a, b) => a + b, 0);
         const peak = vals.reduce((m, v, i) => (v > m.v ? { v, i } : m), { v: 0, i: -1 });
 
-        // 昨天 + 今天两天，取前一天同小时累计
-        const db = days?.buckets || [];
-        const prevVal = db.length > 1 ? Number(db[db.length - 2]?.value) || 0 : 0;
-        const todayVal = db.length ? Number(db[db.length - 1]?.value) || 0 : todayCost;
+        // 精确取昨天 00:00 ~ 当前小时（含）的真实累计费用
+        const yb = yestHours?.buckets || [];
+        const prevDayTotal = Number(yestHours?.total) || yb.reduce((a, b) => a + (Number(b.value) || 0), 0);
+        const hasPrevData = prevDayTotal > 0;
+        const prevSame = yb.reduce((acc, b, i) => (i <= hourIdx ? acc + (Number(b.value) || 0) : acc), 0);
+        const prevHourVals = yb.map((b) => Number(b.value) || 0);
 
-        // 昨天同期：昨天的整天值按当前小时比例折算，白天跟全天比会显得偏少
-        const elapsed = Math.max(1, hourIdx + 1);
-        const prevSame = prevVal * (elapsed / 24);
-        // 与「昨天同期」保持同一口径，否则两个数会互相打架
-        const delta = deltaText(todayCost, prevSame);
+        const delta = deltaText(todayCost, prevSame, hasPrevData);
+        const turns = overview?.totals?.turns ?? today?.total_turns ?? 0;
+        const tokensFmt = overview?.totals?.fmt || today?.total_tokens_fmt || MimoPlugin.utils.formatTokens(overview?.totals?.tokens || 0);
+        const unpricedOnly = turns > 0 && todayCost <= 0 && today && !today.priced;
+        const curHourCost = Number(vals[hourIdx]) || 0;
 
         return {
-          buckets, vals, todayCost, peak, hourIdx, delta, prevSame,
-          turns: overview?.totals?.turns || 0,
-          tokensFmt: MimoPlugin.utils.formatTokens(overview?.totals?.tokens || 0),
-          todayVal,
+          buckets, vals, prevHourVals, hasPrevData, todayCost, peak, hourIdx, delta, prevSame,
+          turns, tokensFmt, unpricedOnly, curHourCost, hasData: !!today,
         };
       }
 
       function renderPill() {
         const s = summary();
+        const valHtml = !s.hasData
+          ? (loadError ? `<span class="pill-val muted">异常</span>` : `<span class="pill-val">…</span>`)
+          : s.unpricedOnly
+            ? `<span class="pill-val muted" title="今日有 ${s.turns} 轮消耗但模型未配价">未配价</span>`
+            : `<span class="pill-val">${esc(fmtMoney(s.todayCost))}</span>`;
         root.innerHTML = `
-          <div class="pill" title="点击展开今日成本">
-            <span class="pill-dot"></span>
+          <div class="pill" title="点击展开今日成本明细">
+            <span class="pill-dot ${s.todayCost > 0 ? "pulse" : ""}"></span>
             <span class="pill-label">今日</span>
-            <span class="pill-val">${today ? fmtMoney(s.todayCost) : "…"}</span>
-            <span class="pill-delta ${s.delta.cls}">${s.delta.text}</span>
+            ${valHtml}
+            <span class="pill-delta ${s.delta.cls}">${esc(s.delta.text)}</span>
             <button type="button" class="pill-btn" id="btn-exp">展开 ↗</button>
           </div>`;
         document.getElementById("btn-exp")?.addEventListener("click", (e) => {
@@ -159,63 +255,141 @@
       function renderWin() {
         const s = summary();
         const max = Math.max(0.0001, ...s.vals);
+        const sym = esc(moneySym());
+
         const bars = s.buckets
           .map((b, i) => {
             const v = Number(b.value) || 0;
-            const h = v > 0 ? Math.max(3, Math.round((v / max) * 100)) : 2;
-            const cls = [i === s.hourIdx ? "now" : "", i === s.peak.i && v > 0 ? "peak" : ""].filter(Boolean).join(" ");
+            const h = v > 0 ? Math.max(5, Math.round((v / max) * 100)) : 3;
+            const isNow = i === s.hourIdx;
+            const isPeak = i === s.peak.i && v > 0;
+            const barCls = [isNow ? "now" : "", isPeak ? "peak" : ""].filter(Boolean).join(" ");
             const label = i % 6 === 0 || i === 23 ? b.key : "";
-            return `<div class="bar-col" title="${b.key} · ${b.value_fmt || fmtMoney(v)}">
-              <div class="bar ${cls}" style="height:${h}%"></div>
-              <div class="bar-x">${label}</div>
+            return `<div class="bar-col${isNow ? " active" : ""}" data-idx="${i}">
+              <div class="bar-track">
+                <div class="bar ${barCls}" style="height:${h}%">${isPeak ? '<span class="peak-dot" title="今日峰值小时"></span>' : ""}</div>
+              </div>
+              <div class="bar-x${isNow ? " now-lbl" : ""}">${label}</div>
             </div>`;
           })
           .join("");
 
+        const emptyMsg = s.buckets.length === 0 && s.hasData
+          ? `<div class="empty-banner">今日暂无请求记录</div>`
+          : s.unpricedOnly
+            ? `<div class="empty-banner">今日有 ${s.turns} 轮消耗，模型未配价（可在设置中填写单价）</div>`
+            : "";
+
         const deltaCls = s.delta.cls === "up" ? "up" : s.delta.cls === "down" ? "down" : "";
+        const closeLbl = inPip ? "收回" : "收起";
+        const peakText = s.peak.i >= 0
+          ? `${String(s.peak.i).padStart(2, "0")}时 · ${fmtMoney(s.peak.v)}`
+          : "—";
+        const totalHtml = s.unpricedOnly
+          ? `<span class="win-total muted">未配价 · ${esc(s.tokensFmt)}</span>`
+          : `<span class="win-total">${s.hasData ? esc(fmtMoney(s.todayCost)) : "…"}</span>`;
+
         root.innerHTML = `
           <div class="win">
             <div class="win-head">
               <div class="win-title-wrap">
                 <span class="win-title">今日成本</span>
-                <span class="win-total">${fmtMoney(s.todayCost)}</span>
+                ${totalHtml}
               </div>
-              <button type="button" class="btn-flat" id="btn-col">收起</button>
+              <div class="head-acts">
+                <button type="button" class="btn-icon${loading ? " spinning" : ""}" id="btn-ref" title="刷新今日数据" aria-label="刷新">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button type="button" class="btn-flat" id="btn-col">${closeLbl}</button>
+              </div>
             </div>
-            <div class="chart">${bars}</div>
+            <div class="chart-wrap" id="chart-wrap">
+              <div class="chart-legend">
+                <span class="chart-legend-items">
+                  <span class="leg-item"><i class="leg-swatch" style="background:var(--accent)"></i>当前小时</span>
+                  <span class="leg-item"><i class="leg-swatch" style="background:var(--yellow)"></i>峰值小时</span>
+                </span>
+                <span>24h 分布</span>
+              </div>
+              <div class="chart">${bars}</div>
+              ${emptyMsg}
+              <div class="chart-tip" id="chart-tip" hidden></div>
+            </div>
             <div class="stats">
-              <div class="stat">
-                <span class="stat-l">昨天同期</span>
-                <span class="stat-v">${fmtMoney(s.prevSame)}</span>
+              <div class="stat" title="昨天 00:00–${String(s.hourIdx).padStart(2, "0")}:59 真实累计费用">
+                <span class="stat-l">昨天同期<span class="stat-sub"> · 0–${String(s.hourIdx).padStart(2, "0")}时</span></span>
+                <span class="stat-v">${s.hasPrevData ? esc(fmtMoney(s.prevSame)) : "—"}</span>
               </div>
               <div class="stat">
-                <span class="stat-l">较昨天</span>
-                <span class="stat-v ${deltaCls}">${s.delta.text}</span>
+                <span class="stat-l">较昨天同期</span>
+                <span class="stat-v ${deltaCls}">${esc(s.delta.text)}</span>
               </div>
               <div class="stat">
                 <span class="stat-l">峰值小时</span>
-                <span class="stat-v">${s.peak.i >= 0 ? String(s.peak.i).padStart(2, "0") + " 时" : "—"}</span>
+                <span class="stat-v">${esc(peakText)}</span>
               </div>
             </div>
             <div class="stats">
               <div class="stat">
                 <span class="stat-l">今日请求</span>
-                <span class="stat-v">${s.turns}</span>
+                <span class="stat-v">${Number(s.turns || 0).toLocaleString("zh-CN")} <span class="stat-sub">轮</span></span>
               </div>
               <div class="stat">
                 <span class="stat-l">今日消耗</span>
-                <span class="stat-v">${s.tokensFmt}</span>
+                <span class="stat-v">${esc(s.tokensFmt)}</span>
               </div>
               <div class="stat">
-                <span class="stat-l">最近 1 小时</span>
-                <span class="stat-v">${fmtMoney(s.vals[s.hourIdx] || 0)}</span>
+                <span class="stat-l">当前小时（${String(s.hourIdx).padStart(2, "0")}时）</span>
+                <span class="stat-v">${esc(fmtMoney(s.curHourCost))}</span>
               </div>
             </div>
           </div>`;
+
         document.getElementById("btn-col")?.addEventListener("click", (e) => {
           e.stopPropagation();
           MimoPlugin.ui.collapse();
         });
+        document.getElementById("btn-ref")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          load(true);
+        });
+
+        // 自定义小时明细浮层（替代浏览器原生 title）
+        const wrap = document.getElementById("chart-wrap");
+        const tip = document.getElementById("chart-tip");
+        if (wrap && tip && s.buckets.length) {
+          const cols = wrap.querySelectorAll(".bar-col");
+          cols.forEach((col) => {
+            col.addEventListener("mouseenter", () => {
+              const idx = Number(col.dataset.idx);
+              const b = s.buckets[idx];
+              if (!b) return;
+              const startH = String(idx).padStart(2, "0") + ":00";
+              const endH = String(idx).padStart(2, "0") + ":59";
+              const prevH = Number(s.prevHourVals[idx]) || 0;
+              const prevRow = s.hasPrevData
+                ? `<div class="tip-r"><span>昨时</span><strong>${esc(fmtMoney(prevH))}</strong></div>`
+                : "";
+              tip.innerHTML = `
+                <div class="tip-h">${startH}–${endH}${idx === s.peak.i && s.vals[idx] > 0 ? " · 峰值" : ""}</div>
+                <div class="tip-r"><span>费用</span><strong>${esc(fmtMoney(b.value))}</strong></div>
+                <div class="tip-r"><span>消耗</span><strong>${esc(b.tokens_fmt || "0")}</strong></div>
+                <div class="tip-r"><span>请求</span><strong>${Number(b.turns || 0).toLocaleString("zh-CN")} 轮</strong></div>
+                ${prevRow}`;
+              tip.hidden = false;
+              const wr = wrap.getBoundingClientRect();
+              const cr = col.getBoundingClientRect();
+              let left = cr.left - wr.left + cr.width / 2 - tip.offsetWidth / 2;
+              left = Math.max(4, Math.min(wr.width - tip.offsetWidth - 4, left));
+              const top = Math.max(2, cr.top - wr.top - tip.offsetHeight - 4);
+              tip.style.left = left + "px";
+              tip.style.top = top + "px";
+            });
+            col.addEventListener("mouseleave", () => {
+              tip.hidden = true;
+            });
+          });
+        }
       }
 
       let pendingRender = false;
@@ -226,10 +400,11 @@
         }
       });
 
+      let lastSig = "";
       function render(force = false) {
-        const sig = (expanded ? "1|" : "0|") + JSON.stringify(today) + "|" + JSON.stringify(days) + "|" + JSON.stringify(overview?.totals || null);
+        const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") +
+          JSON.stringify(today) + "|" + JSON.stringify(yestHours) + "|" + JSON.stringify(overview?.totals || null);
         if (!force && sig === lastSig) return;
-        // 鼠标正停在上面时不重绘：刷新会把 hover 状态和正在看的数值一起冲掉
         if (!force && document.body.matches(":hover")) {
           pendingRender = true;
           return;
@@ -239,24 +414,33 @@
         else renderPill();
       }
 
-      async function load() {
+      async function load(manual = false) {
         if (loading) return;
         loading = true;
+        loadError = false;
+        if (expanded) {
+          const refBtn = document.getElementById("btn-ref");
+          refBtn?.classList.add("spinning");
+        }
         try {
-          const [h, d, ov] = await Promise.all([
+          const yd = yestDateStr();
+          const [h, yh, ov] = await Promise.all([
             MimoPlugin.getTimeseries({ metric: "cost", group: "hour", days: 1, limit: 24, fill: true }),
-            MimoPlugin.getTimeseries({ metric: "cost", group: "day", days: 2, limit: 2, fill: true }),
+            MimoPlugin.getTimeseries({ metric: "cost", group: "hour", start_date: yd, end_date: yd, limit: 24, fill: true }),
             MimoPlugin.getOverview({ range: "today" }),
           ]);
           if (h?.ok) today = h;
-          if (d?.ok) days = d;
+          if (yh?.ok) yestHours = yh;
           if (ov?.ok) overview = ov;
-        } catch (_) {}
-        loading = false;
-        render();
+          if (!h?.ok && !ov?.ok) loadError = true;
+        } catch (_) {
+          loadError = true;
+        } finally {
+          loading = false;
+          render(manual);
+        }
       }
 
-      // 顶层就监听：host:init 还没回来时点开也不会漏事件
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
         render(true);
@@ -265,6 +449,7 @@
       renderPill();
       MimoPlugin.ready().then(async (ctx) => {
         expanded = !!ctx?.expanded;
+        inPip = !!ctx?.inPip;
         render(true);
         await load();
         MimoPlugin.on("data:update", () => load());

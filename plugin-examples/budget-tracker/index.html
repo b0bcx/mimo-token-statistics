@@ -12,75 +12,150 @@
       -webkit-font-smoothing: antialiased;
     }
     #root { width: 100%; height: 100%; }
+
     .card {
-      height: 100%; padding: 12px 14px;
+      height: 100%; padding: 11px 13px;
       display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
     }
     .head {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
+    }
+    .title-wrap {
+      display: flex; align-items: center; gap: 6px; min-width: 0;
     }
     .title {
-      font-size: 12px; font-weight: 650; color: var(--text);
-      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 650; color: var(--text); white-space: nowrap;
     }
-    .ym { font-size: 11px; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-    .head-acts { display: flex; align-items: center; gap: 4px; }
+    .ym {
+      font-size: 10.5px; color: var(--text-3); font-weight: 500;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .pace-tag {
+      font-size: 9.5px; font-weight: 600; padding: 1.5px 6px; border-radius: 999px;
+      background: var(--surface-2); color: var(--text-3); white-space: nowrap;
+    }
+    .pace-tag.ok { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+    .pace-tag.warn { color: var(--yellow); background: color-mix(in srgb, var(--yellow) 16%, transparent); }
+    .pace-tag.over { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+
+    .head-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .btn-icon {
+      width: 22px; height: 22px; border-radius: 999px; border: 0; padding: 0;
+      display: grid; place-items: center;
+      color: var(--text-3); background: transparent; cursor: pointer;
+      transition: color 0.14s, background 0.14s;
+    }
+    .btn-icon:hover { color: var(--text); background: var(--surface-2); }
+    .btn-icon.spinning svg { animation: spin 0.6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .btn-flat {
       height: 22px; padding: 0 8px; border-radius: 999px; border: 0;
       font-size: 10.5px; font-weight: 550;
       color: var(--text-3); background: var(--surface-2);
       cursor: pointer; transition: color 0.14s, background 0.14s;
+      white-space: nowrap;
     }
     .btn-flat:hover { color: var(--text); background: var(--surface-3); }
-    .edit-row { display: flex; gap: 5px; align-items: center; }
-    .edit-inp {
-      width: 74px; height: 22px; border-radius: 6px;
-      border: 1px solid var(--border-subtle);
-      background: var(--surface-2); color: var(--text); padding: 0 6px; font-size: 11px;
-      font-family: var(--mono); text-align: right; outline: none;
+    .btn-flat.primary {
+      color: #fff; background: var(--accent); font-weight: 600;
     }
-    .edit-inp:focus { border-color: var(--accent); }
+    .btn-flat.primary:hover { opacity: 0.92; background: var(--accent); }
+
+    /* Inline budget editor */
+    .edit-box {
+      padding: 8px 9px; border-radius: 10px;
+      background: color-mix(in srgb, var(--surface-2) 68%, transparent);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .edit-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .edit-field {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 26px; padding: 0 8px; border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+    }
+    .edit-field:focus-within { border-color: var(--accent); }
+    .edit-sym { font-size: 11px; color: var(--text-3); font-weight: 600; }
+    .edit-inp {
+      width: 82px; height: 100%; border: 0; background: transparent;
+      color: var(--text); padding: 0; font-size: 12px; font-weight: 650;
+      font-family: var(--mono); text-align: right; outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .edit-acts { display: flex; align-items: center; gap: 5px; }
+    .edit-presets {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    .preset-chip {
+      height: 20px; padding: 0 8px; border-radius: 999px; border: 0;
+      font-size: 10px; font-weight: 550;
+      color: var(--text-2); background: var(--surface);
+      cursor: pointer; font-variant-numeric: tabular-nums;
+      transition: background 0.14s, color 0.14s;
+    }
+    .preset-chip:hover { color: var(--accent); background: var(--accent-soft); }
 
     .main-row {
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     }
     .spent {
-      font-size: 22px; font-weight: 750; letter-spacing: -0.03em;
+      font-size: 21px; font-weight: 750; letter-spacing: -0.03em;
       font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--text);
     }
     .spent.warn { color: var(--yellow); }
     .spent.over { color: var(--red); }
+    .spent.unpriced { font-size: 12px; color: var(--yellow); font-weight: 600; }
     .budget-txt {
       font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     .budget-txt strong { color: var(--text-2); font-weight: 600; }
 
+    .track-wrap { display: flex; align-items: center; gap: 4px; }
     .track {
-      height: 6px; border-radius: 999px;
+      flex: 1; height: 6px; border-radius: 999px;
       background: color-mix(in srgb, var(--surface-3) 85%, transparent);
       overflow: hidden; display: flex; gap: 2px;
     }
     .seg { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .over-tail {
+      flex-shrink: 0; height: 6px; padding: 0 5px; border-radius: 999px;
+      font-size: 9px; font-weight: 700; line-height: 6px;
+      color: #fff; background: var(--red);
+      display: inline-flex; align-items: center;
+      font-variant-numeric: tabular-nums;
+    }
 
     .meta-row {
       display: flex; align-items: center; justify-content: space-between;
       font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums;
     }
     .meta-row strong { color: var(--text-2); font-weight: 600; }
+    .meta-row strong.warn { color: var(--yellow); }
+    .meta-row strong.over { color: var(--red); }
 
     .models {
       padding-top: 6px;
       border-top: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px;
       font-size: 10.5px; color: var(--text-2); font-variant-numeric: tabular-nums;
     }
-    .m-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+    .models-empty {
+      grid-column: 1 / -1; color: var(--text-3); font-size: 10.5px; text-align: center;
+    }
+    .m-chip {
+      display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+    }
     .m-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-    .m-name { max-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .m-cost { color: var(--text-3); }
+    .m-name {
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .m-cost { color: var(--text-3); flex-shrink: 0; }
 
-    /* Collapsed ring */
+    /* Collapsed 68x68 ring */
     .ring {
       width: 100%; height: 100%;
       display: flex; align-items: center; justify-content: center;
@@ -90,189 +165,324 @@
     .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .ring-in {
       position: relative; z-index: 1;
-      display: flex; flex-direction: column; align-items: center; gap: 1px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
       pointer-events: none;
     }
-    .ring-pct { font-size: 16px; font-weight: 750; letter-spacing: -0.03em; line-height: 1; }
-    .ring-lbl { font-size: 9px; font-weight: 550; color: var(--text-3); }
+    .ring-val { font-size: 14px; font-weight: 750; letter-spacing: -0.03em; line-height: 1; }
+    .ring-pct { font-size: 9.5px; font-weight: 650; color: var(--text-3); line-height: 1; }
+    .ring-pct.warn { color: var(--yellow); }
+    .ring-pct.over { color: var(--red); }
   </style>
 </head>
 <body>
   <div id="root"></div>
   <script>
-    const root = document.getElementById("root");
-    const COLORS = ["var(--accent)", "var(--blue)", "var(--violet)", "var(--cyan)"];
-    let budget = 100;
-    let editing = false;
-    let expanded = true;
-    let monthData = null;
-    let lastSig = "";
+    (() => {
+      "use strict";
+      const root = document.getElementById("root");
+      const COLORS = ["var(--accent)", "var(--blue)", "var(--violet)", "var(--cyan)"];
+      const PRESETS = [50, 100, 200, 500];
 
-    function stats() {
-      const now = new Date();
-      const spent = Number(monthData?.total_cost) || 0;
-      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      const dayPassed = Math.max(1, now.getDate());
-      const pct = budget > 0 ? (spent / budget) * 100 : 0;
-      return { now, spent, daysInMonth, dayPassed, pct, forecast: (spent / dayPassed) * daysInMonth };
-    }
+      let budget = 100;
+      let editing = false;
+      let expanded = true;
+      let inPip = false;
+      let monthData = null;
+      let loading = false;
+      let loadError = false;
 
-    function toneOf(pct) {
-      return pct >= 100 ? "var(--red)" : pct >= 75 ? "var(--yellow)" : "var(--accent)";
-    }
-
-    function renderRing() {
-      const { spent, pct } = stats();
-      const r = 34;
-      const c = 2 * Math.PI * r;
-      const dash = Math.min(1, Math.max(0, pct / 100)) * c;
-      root.innerHTML = `
-        <div class="ring" title="点击展开月度预算">
-          <svg viewBox="0 0 88 88">
-            <circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="5" />
-            <circle cx="44" cy="44" r="${r}" fill="none" stroke="${toneOf(pct)}" stroke-width="5"
-              stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}"
-              transform="rotate(-90 44 44)" />
-          </svg>
-          <div class="ring-in">
-            <span class="ring-pct">${monthData ? Math.round(pct) + "%" : "…"}</span>
-            <span class="ring-lbl">${monthData ? MimoPlugin.utils.formatMoney(spent) : "预算"}</span>
-          </div>
-        </div>`;
-      root.querySelector(".ring")?.addEventListener("click", () => MimoPlugin.ui.expand());
-    }
-
-    function renderCard() {
-      const { now, spent, daysInMonth, dayPassed, pct, forecast } = stats();
-      const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
-      const spentCls = pct >= 100 ? "over" : pct >= 75 ? "warn" : "";
-      const pctTag = pct >= 100 ? `超 ${(pct - 100).toFixed(0)}%` : `已用 ${pct.toFixed(0)}%`;
-
-      const series = (monthData?.series || [])
-        .filter((s) => (Number(s.cost) || 0) > 0)
-        .sort((a, b) => b.cost - a.cost)
-        .slice(0, 4);
-
-      const segs = series.map((s, i) => {
-        const w = budget > 0 ? Math.min(100, (s.cost / budget) * 100) : 0;
-        return `<span class="seg" style="width:${w.toFixed(1)}%;background:${COLORS[i % COLORS.length]}"></span>`;
-      }).join("") || `<span class="seg" style="width:0%"></span>`;
-
-      const modelTags = series.length
-        ? series.slice(0, 2).map((s, i) => `
-            <span class="m-chip" title="${s.model} · ${s.cost_fmt}">
-              <i class="m-dot" style="background:${COLORS[i % COLORS.length]}"></i>
-              <span class="m-name">${s.model}</span>
-              <span class="m-cost">${s.cost_fmt}</span>
-            </span>`).join("")
-        : `<span style="color:var(--text-3)">本月暂无已配价消耗</span>`;
-
-      const rightSide = editing
-        ? `<div class="edit-row">
-             <input id="inp-budget" class="edit-inp" type="number" min="1" step="10" value="${budget}" />
-             <button type="button" class="btn-flat" id="btn-save-b" style="color:var(--accent)">保存</button>
-           </div>`
-        : `<div class="head-acts">
-             <button type="button" class="btn-flat" id="btn-col">收起</button>
-             <button type="button" class="btn-flat" id="btn-edit-b">改预算</button>
-           </div>`;
-
-      root.innerHTML = `
-        <div class="card">
-          <div class="head">
-            <div class="title">
-              <span>月度预算</span>
-              <span class="ym">${ym}</span>
-            </div>
-            ${rightSide}
-          </div>
-          <div class="main-row">
-            <div class="spent ${spentCls}">${monthData ? monthData.total_cost_fmt : "…"}</div>
-            <div class="budget-txt">预算 <strong>${MimoPlugin.utils.formatMoney(budget)}</strong></div>
-          </div>
-          <div class="track">${segs}</div>
-          <div class="meta-row">
-            <span>${pctTag} · 已过 ${dayPassed}/${daysInMonth} 天</span>
-            <span>月末预估 <strong>${MimoPlugin.utils.formatMoney(forecast)}</strong></span>
-          </div>
-          <div class="models">${modelTags}</div>
-        </div>
-      `;
-
-      document.getElementById("btn-col")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        MimoPlugin.ui.collapse();
-      });
-
-      if (editing) {
-        const inp = document.getElementById("inp-budget");
-        const save = async () => {
-          const v = Number(inp?.value);
-          if (Number.isFinite(v) && v > 0) {
-            budget = Math.round(v * 100) / 100;
-            await MimoPlugin.storage.set("monthly_budget", budget);
-            MimoPlugin.ui.notify(`月度预算已更新为 ${MimoPlugin.utils.formatMoney(budget)}`, "success");
-          }
-          editing = false;
-          render(true);
-        };
-        inp?.focus();
-        inp?.select();
-        inp?.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") save();
-          if (e.key === "Escape") { editing = false; render(true); }
-        });
-        document.getElementById("btn-save-b")?.addEventListener("click", (e) => {
-          e.stopPropagation();
-          save();
-        });
-      } else {
-        document.getElementById("btn-edit-b")?.addEventListener("click", (e) => {
-          e.stopPropagation();
-          editing = true;
-          render(true);
-        });
+      function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
-    }
 
-    function render(force = false) {
-      const sig = (expanded ? "1|" : "0|") + budget + "|" + (editing ? "e" : "") + JSON.stringify(monthData);
-      if (!force && sig === lastSig) return;
-      lastSig = sig;
-      if (expanded) renderCard();
-      else renderRing();
-    }
+      function moneySym() {
+        return monthData?.money?.symbol || MimoPlugin.utils.getContext()?.money?.symbol || "¥";
+      }
 
-    async function load() {
-      const now = new Date();
-      const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-      try {
-        const ts = await MimoPlugin.getTimeseries({
-          metric: "cost",
-          group: "day",
-          start_date: start,
-          limit: 6,
-          fill: true,
+      function stats() {
+        const now = new Date();
+        const spent = Number(monthData?.total_cost) || 0;
+        const tokens = Number(monthData?.total_tokens) || 0;
+        const hasPriced = (monthData?.series || []).some((s) => s.priced || (Number(s.cost) || 0) > 0);
+        const unpricedOnly = !!monthData && spent <= 0 && tokens > 0 && !hasPriced;
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const dayPassed = Math.max(1, now.getDate());
+        const timeFrac = dayPassed / daysInMonth;
+        const pct = budget > 0 ? (spent / budget) * 100 : 0;
+        const forecast = (spent / dayPassed) * daysInMonth;
+        const forecastPct = budget > 0 ? (forecast / budget) * 100 : 0;
+
+        let pace = { text: "节奏正常", cls: "ok" };
+        if (unpricedOnly) {
+          pace = { text: "未配价", cls: "warn" };
+        } else if (pct >= 100) {
+          pace = { text: `超预算 ${(pct - 100).toFixed(0)}%`, cls: "over" };
+        } else if (forecastPct >= 105) {
+          pace = { text: "预计超支", cls: "over" };
+        } else if (pct >= timeFrac * 100 + 12 || pct >= 80) {
+          pace = { text: "消耗偏快", cls: "warn" };
+        }
+
+        return { now, spent, tokens, unpricedOnly, daysInMonth, dayPassed, pct, forecast, forecastPct, pace };
+      }
+
+      function toneOf(pct) {
+        return pct >= 100 ? "var(--red)" : pct >= 75 ? "var(--yellow)" : "var(--accent)";
+      }
+
+      function renderRing() {
+        const s = stats();
+        const r = 29;
+        const c = 2 * Math.PI * r;
+        const dash = monthData ? Math.min(1, Math.max(0, s.pct / 100)) * c : c * 0.25;
+        const tone = toneOf(s.pct);
+        const valStr = loadError
+          ? "!"
+          : !monthData
+            ? "…"
+            : s.unpricedOnly
+              ? "未配价"
+              : MimoPlugin.utils.formatMoney(s.spent);
+        const pctStr = !monthData || s.unpricedOnly
+          ? "预算"
+          : s.pct >= 100
+            ? `超 ${Math.round(s.pct - 100)}%`
+            : `已用 ${Math.round(s.pct)}%`;
+        const pctCls = s.pct >= 100 ? "over" : s.pct >= 75 ? "warn" : "";
+
+        root.innerHTML = `
+          <div class="ring" title="点击展开月度预算">
+            <svg viewBox="0 0 68 68">
+              <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="4.5" />
+              <circle cx="34" cy="34" r="${r}" fill="none" stroke="${tone}" stroke-width="4.5"
+                stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}"
+                transform="rotate(-90 34 34)" />
+            </svg>
+            <div class="ring-in">
+              <span class="ring-val" style="color:${s.pct >= 100 ? "var(--red)" : "var(--text)"}">${esc(valStr)}</span>
+              <span class="ring-pct ${pctCls}">${esc(pctStr)}</span>
+            </div>
+          </div>`;
+      }
+
+      function renderCard() {
+        const s = stats();
+        const ym = `${s.now.getFullYear()}/${String(s.now.getMonth() + 1).padStart(2, "0")}`;
+        const spentCls = s.unpricedOnly ? "unpriced" : s.pct >= 100 ? "over" : s.pct >= 75 ? "warn" : "";
+        const pctTag = s.unpricedOnly ? "未配价" : s.pct >= 100 ? `已超 ${(s.pct - 100).toFixed(0)}%` : `已用 ${s.pct.toFixed(0)}%`;
+        const forecastCls = s.forecastPct >= 100 ? "over" : s.forecastPct >= 85 ? "warn" : "";
+        const closeLbl = inPip ? "收回" : "收起";
+        const sym = moneySym();
+
+        const pricedSeries = (monthData?.series || [])
+          .filter((x) => (Number(x.cost) || 0) > 0)
+          .sort((a, b) => b.cost - a.cost);
+
+        const top3 = pricedSeries.slice(0, 3);
+        const restCost = pricedSeries.slice(3).reduce((acc, x) => acc + (Number(x.cost) || 0), 0);
+        const barItems = restCost > 0 ? [...top3, { model: "其他", cost: restCost }] : top3;
+
+        const segs = barItems.map((x, i) => {
+          const w = budget > 0 ? Math.min(100, (x.cost / budget) * 100) : 0;
+          const col = x.model === "其他" ? "var(--text-3)" : COLORS[i % COLORS.length];
+          return `<span class="seg" style="width:${w.toFixed(1)}%;background:${col}"></span>`;
+        }).join("") || `<span class="seg" style="width:0%"></span>`;
+
+        const overTail = !s.unpricedOnly && s.pct > 100
+          ? `<span class="over-tail" title="超出预算 ${(s.pct - 100).toFixed(1)}%">+${Math.round(s.pct - 100)}%</span>`
+          : "";
+
+        const modelChips = barItems.length
+          ? barItems.map((x, i) => {
+              const col = x.model === "其他" ? "var(--text-3)" : COLORS[i % COLORS.length];
+              const fmt = x.cost_fmt || MimoPlugin.utils.formatMoney(x.cost, sym);
+              const share = s.spent > 0 ? ((x.cost / s.spent) * 100).toFixed(0) : "0";
+              return `<span class="m-chip" title="${esc(x.model)} · ${esc(fmt)}（占 ${share}%）">
+                <i class="m-dot" style="background:${col}"></i>
+                <span class="m-name">${esc(x.model)}</span>
+                <span class="m-cost">${esc(fmt)}</span>
+              </span>`;
+            }).join("")
+          : `<span class="models-empty">${s.unpricedOnly ? "本月有消耗但模型未配价，请在设置中填写单价" : "本月暂无已配价消耗"}</span>`;
+
+        const editSection = editing
+          ? `<div class="edit-box">
+              <div class="edit-top">
+                <div class="edit-field">
+                  <span class="edit-sym">${esc(sym)}</span>
+                  <input id="inp-budget" class="edit-inp" type="number" min="0.01" step="10" value="${budget}" aria-label="月度预算金额" />
+                </div>
+                <div class="edit-acts">
+                  <button type="button" class="btn-flat" id="btn-cancel-b">取消</button>
+                  <button type="button" class="btn-flat primary" id="btn-save-b">保存</button>
+                </div>
+              </div>
+              <div class="edit-presets">
+                <span style="font-size:10px;color:var(--text-3);margin-right:2px">快捷：</span>
+                ${PRESETS.map((n) => `<button type="button" class="preset-chip" data-preset="${n}">${esc(sym)}${n}</button>`).join("")}
+              </div>
+            </div>`
+          : "";
+
+        root.innerHTML = `
+          <div class="card">
+            <div class="head">
+              <div class="title-wrap">
+                <span class="title">月度预算</span>
+                <span class="ym">${ym}</span>
+                <span class="pace-tag ${s.pace.cls}">${esc(s.pace.text)}</span>
+              </div>
+              <div class="head-acts">
+                <button type="button" class="btn-icon${loading ? " spinning" : ""}" id="btn-ref" title="刷新本月数据" aria-label="刷新">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button type="button" class="btn-flat" id="btn-col">${closeLbl}</button>
+                <button type="button" class="btn-flat" id="btn-edit-b">${editing ? "完成" : "改预算"}</button>
+              </div>
+            </div>
+            <div class="main-row">
+              <div class="spent ${spentCls}">${loadError ? "加载失败" : !monthData ? "…" : s.unpricedOnly ? `未配价（${esc(monthData.total_tokens_fmt || "")}）` : esc(monthData.total_cost_fmt || MimoPlugin.utils.formatMoney(s.spent, sym))}</div>
+              <div class="budget-txt">预算 <strong>${esc(MimoPlugin.utils.formatMoney(budget, sym))}</strong></div>
+            </div>
+            ${editSection || `
+              <div class="track-wrap">
+                <div class="track">${segs}</div>
+                ${overTail}
+              </div>
+              <div class="meta-row">
+                <span>${esc(pctTag)} · 已过 ${s.dayPassed}/${s.daysInMonth} 天</span>
+                <span>月末预估 <strong class="${forecastCls}">${s.unpricedOnly ? "—" : esc(MimoPlugin.utils.formatMoney(s.forecast, sym))}</strong></span>
+              </div>
+              <div class="models">${modelChips}</div>
+            `}
+          </div>
+        `;
+
+        document.getElementById("btn-col")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.collapse();
         });
-        if (ts?.ok) monthData = ts;
-      } catch (_) {}
-      // 正在改预算时别重建输入框，免得把正在输入的值清掉
-      if (!editing) render();
-    }
+        document.getElementById("btn-ref")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          load(true);
+        });
 
-    MimoPlugin.ready().then(async (ctx) => {
-      expanded = ctx ? !!ctx.expanded : true;
-      const saved = await MimoPlugin.storage.get("monthly_budget", 100);
-      if (Number(saved) > 0) budget = Number(saved);
-      render();
-      await load();
+        if (editing) {
+          const inp = document.getElementById("inp-budget");
+          const save = async () => {
+            const v = Number(inp?.value);
+            if (!Number.isFinite(v) || v <= 0) {
+              MimoPlugin.ui.notify("请输入大于 0 的预算金额", "warn");
+              return;
+            }
+            budget = Math.round(v * 100) / 100;
+            try { await MimoPlugin.storage.set("monthly_budget", budget); } catch (_) {}
+            MimoPlugin.ui.notify(`月度预算已设为 ${MimoPlugin.utils.formatMoney(budget, moneySym())}`, "success");
+            editing = false;
+            render(true);
+          };
+          const cancel = () => {
+            editing = false;
+            render(true);
+          };
+          document.getElementById("btn-edit-b")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            cancel();
+          });
+          document.getElementById("btn-cancel-b")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            cancel();
+          });
+          document.getElementById("btn-save-b")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            save();
+          });
+          root.querySelectorAll("[data-preset]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const n = Number(btn.dataset.preset);
+              if (inp && Number.isFinite(n)) {
+                inp.value = String(n);
+                inp.focus();
+              }
+            });
+          });
+          inp?.focus();
+          inp?.select();
+          inp?.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") cancel();
+          });
+        } else {
+          document.getElementById("btn-edit-b")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            editing = true;
+            render(true);
+          });
+        }
+      }
+
+      let lastSig = "";
+      function render(force = false) {
+        const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") + (loadError ? "e|" : "") +
+          budget + "|" + (editing ? "e" : "") + JSON.stringify(monthData);
+        if (!force && sig === lastSig) return;
+        lastSig = sig;
+        if (expanded) renderCard();
+        else renderRing();
+      }
+
+      async function load(manual = false) {
+        if (loading) return;
+        loading = true;
+        loadError = false;
+        if (!editing && expanded) {
+          document.getElementById("btn-ref")?.classList.add("spinning");
+        }
+        try {
+          const now = new Date();
+          const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+          const ts = await MimoPlugin.getTimeseries({
+            metric: "cost",
+            group: "day",
+            start_date: start,
+            limit: 10,
+            fill: true,
+          });
+          if (ts?.ok) {
+            monthData = ts;
+          } else {
+            loadError = true;
+          }
+        } catch (_) {
+          loadError = true;
+        } finally {
+          loading = false;
+          // 正在改预算时别重建输入框，免得把正在输入的值清掉
+          if (!editing || manual) render(manual);
+        }
+      }
+
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
         editing = false;
-        render();
+        render(true);
       });
-      MimoPlugin.on("data:update", () => load());
-    });
+
+      renderRing();
+
+      MimoPlugin.ready().then(async (ctx) => {
+        expanded = ctx ? !!ctx.expanded : true;
+        inPip = !!ctx?.inPip;
+        try {
+          const saved = await MimoPlugin.storage.get("monthly_budget", 100);
+          if (Number(saved) > 0) budget = Number(saved);
+        } catch (_) {}
+        render(true);
+        await load();
+        MimoPlugin.on("data:update", () => load());
+      });
+    })();
   </script>
 </body>
 </html>

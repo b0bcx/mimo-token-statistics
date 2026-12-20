@@ -1,8 +1,8 @@
 {
   "name": "speed-monitor-orb",
   "display_name": "实时速度悬浮球",
-  "description": "实时展示当前活跃项目平均生成速度（多项目并发自动聚合均值，空闲时回落到今日速度），点击展开查看各项目速度、首字延迟与今日概览",
-  "version": "2.0.0",
+  "description": "实时展示当前活跃项目平均生成速度（多项目并发自动聚合均值，空闲时平滑回落到今日中位速度），点击展开查看各项目速度、首字延迟、缓存命中与今日概览",
+  "version": "2.1.0",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "⚡",
@@ -13,8 +13,8 @@
     "height": 68
   },
   "expanded_size": {
-    "width": 304,
-    "height": 226
+    "width": 320,
+    "height": 256
   },
   "expand_on_click": true,
   "default_position": {
@@ -24,8 +24,7 @@
   },
   "refresh_interval": 10,
   "permissions": [
-    "stats:read",
-    "storage:read"
+    "stats:read"
   ],
   "collapse_anchor": "restore"
 }

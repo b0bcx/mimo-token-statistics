@@ -1,16 +1,16 @@
 {
   "name": "budget-tracker",
   "display_name": "月度预算卡片",
-  "description": "月度预算与消耗进度悬浮窗：实时汇总本月累计费用、预算进度条、月末预测与各模型费用占比，支持自定义预算并持久保存",
-  "version": "2.0.0",
+  "description": "月度预算与消耗进度悬浮窗：实时汇总本月累计费用、模型占比进度条、消费节奏与月末预测，支持自定义预算并持久保存，可收起为小圆环",
+  "version": "2.1.0",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "💰",
   "mode": "window",
   "entry": "index.html",
   "size": {
-    "width": 296,
-    "height": 190
+    "width": 312,
+    "height": 212
   },
   "default_position": {
     "anchor": "bottom-left",
@@ -29,8 +29,9 @@
     "height": 68
   },
   "expanded_size": {
-    "width": 296,
-    "height": 190
+    "width": 312,
+    "height": 212
   },
+  "expand_on_click": true,
   "collapse_anchor": "restore"
 }

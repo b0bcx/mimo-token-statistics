@@ -1041,7 +1041,7 @@
     frame.addEventListener("load", () => {
       postToWindow(frame.contentWindow, {
         type: "host:init",
-        context: { ...buildContext(rec), expanded: true, mode: "window" },
+        context: { ...buildContext(rec), expanded: true, mode: "window", inPip: true },
         vars: getHostThemeVars(),
         autoResize: false,
       });
@@ -1061,6 +1061,29 @@
     rec.pipWin = pipWin;
     rec.pipFrame = frame;
     rec.shell.hidden = true;
+  }
+
+  function closePipItem(id, notify = true) {
+    const item = pipState.items.get(id);
+    if (!item) return false;
+    try { item.frame.remove(); } catch (_) {}
+    try { item.tab.remove(); } catch (_) {}
+    pipState.items.delete(id);
+    const rec = mounted.get(id);
+    if (rec) {
+      rec.pipWin = null;
+      rec.pipFrame = null;
+      rec.shell.hidden = false;
+    }
+    const next = pipState.items.keys().next();
+    activatePip(next.done ? null : next.value);
+    if (!pipState.items.size) {
+      try { pipState.win?.close(); } catch (_) {}
+    }
+    if (notify && rec) {
+      toast(`「${rec.manifest.display_name || id}」已收回看板`, "info");
+    }
+    return true;
   }
 
   // 弹出到桌面级置顶悬浮窗（Document Picture-in-Picture API，可浮在浏览器外任意软件之上）
@@ -1195,7 +1218,7 @@
         const targetWin = fromPip ? rec.pipFrame.contentWindow : rec.iframe.contentWindow;
         if (!targetWin) break;
         const initCtx = fromPip
-          ? { ...buildContext(rec), expanded: true, mode: "window" }
+          ? { ...buildContext(rec), expanded: true, mode: "window", inPip: true }
           : buildContext(rec);
         targetWin.postMessage(
           {
@@ -1218,10 +1241,10 @@
         const w = Math.max(44, Math.min(720, Math.round(Number(msg.width) || 0)));
         const h = Math.max(32, Math.min(540, Math.round(Number(msg.height) || 0)));
         if (!w || !h) break;
+        // 别用 rect：展开/收起动画里 rect 带着 scale，会把胶囊挪歪
+        const prevW = rec.compactAutoSize?.w || parseFloat(rec.shell.style.width) || rec.shell.getBoundingClientRect().width;
         rec.compactAutoSize = { w, h };
         if (!rec.expanded && rec.manifest.mode === "capsule") {
-          // 别用 rect：展开/收起动画里 rect 带着 scale，会把胶囊挪歪
-          const prevW = rec.compactAutoSize?.w || parseFloat(rec.shell.style.width) || rec.shell.getBoundingClientRect().width;
           rec.shell.style.width = w + "px";
           rec.shell.style.height = h + "px";
           // 位置由用户定过之后，宽度随数字变化刷新时不再补偿位移——那正是胶囊来回窜的原因
@@ -1253,6 +1276,10 @@
         break;
       }
       case "plugin:ui-expand":
+        if (fromPip) {
+          if (!msg.expanded) closePipItem(rec.manifest.id, true);
+          break;
+        }
         if (rec.manifest.expanded_size) {
           setExpanded(rec, !!msg.expanded, false, toHostPoint(rec, msg.pointer));
         }

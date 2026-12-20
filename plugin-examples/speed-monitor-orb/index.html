@@ -24,40 +24,71 @@
       position: absolute; inset: 0; width: 100%; height: 100%;
       transform: rotate(-90deg); pointer-events: none;
     }
+    .orb-dot {
+      position: relative; z-index: 1;
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--blue); margin-bottom: 3px;
+      pointer-events: none;
+    }
+    .orb-dot.live {
+      background: var(--green);
+      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--green) 24%, transparent);
+      animation: livePulse 2s ease-in-out infinite;
+    }
+    .orb-dot.recent {
+      background: var(--accent);
+      box-shadow: 0 0 0 2.5px var(--accent-soft);
+    }
+    .orb-dot.err { background: var(--red); }
+    @keyframes livePulse {
+      0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 28%, transparent); }
+      50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 6%, transparent); }
+    }
     .orb-val {
       position: relative; z-index: 1;
-      font-size: 17px; font-weight: 750; letter-spacing: -0.03em; line-height: 1;
+      font-size: 17.5px; font-weight: 750; letter-spacing: -0.03em; line-height: 1;
       pointer-events: none;
     }
     .orb-unit {
       position: relative; z-index: 1;
-      font-size: 9px; font-weight: 550; color: var(--text-3); margin-top: 3px;
-      letter-spacing: 0.01em; pointer-events: none;
+      font-size: 8.5px; font-weight: 600; color: var(--text-3); margin-top: 3px;
+      letter-spacing: 0.04em; pointer-events: none;
     }
 
-    /* Expanded minimalist glass panel */
+    /* Expanded panel */
     .panel {
       height: 100%; padding: 12px 14px 11px;
       display: flex; flex-direction: column; gap: 8px;
     }
     .head {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
     }
     .title {
       font-size: 12.5px; font-weight: 650; color: var(--text);
-      display: flex; align-items: center; gap: 7px;
+      display: flex; align-items: center; gap: 6px; min-width: 0;
     }
     .status-pill {
       display: inline-flex; align-items: center; gap: 4px;
       font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
-      background: var(--surface-2); color: var(--text-3);
+      background: var(--surface-2); color: var(--text-3); white-space: nowrap;
     }
-    .status-pill.live { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+    .status-pill.live { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
     .status-pill.recent { color: var(--accent); background: var(--accent-soft); }
-    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status-pill.idle { color: var(--blue); background: color-mix(in srgb, var(--blue) 13%, transparent); }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .head-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .btn-icon {
+      width: 22px; height: 22px; border-radius: 999px; border: 0; padding: 0;
+      display: grid; place-items: center;
+      color: var(--text-3); background: transparent; cursor: pointer;
+      transition: color 0.14s, background 0.14s;
+    }
+    .btn-icon:hover { color: var(--text); background: var(--surface-2); }
+    .btn-icon.spinning svg { animation: spin 0.6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .btn-flat {
-      height: 22px; padding: 0 8px; border-radius: 7px;
+      height: 22px; padding: 0 9px; border-radius: 999px;
       font-size: 11px; font-weight: 550; border: 0;
       color: var(--text-3); background: var(--surface-2); cursor: pointer;
       transition: color 0.14s, background 0.14s;
@@ -65,24 +96,34 @@
     .btn-flat:hover { color: var(--text); background: var(--surface-3); }
 
     .hero {
-      display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;
+      display: grid; grid-template-columns: 1.18fr 1fr; gap: 8px;
     }
     .metric {
       padding: 8px 10px; border-radius: 10px;
       background: color-mix(in srgb, var(--surface-2) 56%, transparent);
-      display: flex; flex-direction: column; gap: 2px;
+      display: flex; flex-direction: column; gap: 3px; min-width: 0;
       transition: background 0.14s;
     }
-    .metric:hover { background: color-mix(in srgb, var(--surface-2) 85%, transparent); }
+    .metric:hover { background: color-mix(in srgb, var(--surface-2) 86%, transparent); }
     .m-lbl { font-size: 10px; color: var(--text-3); font-weight: 550; }
     .m-val {
-      font-size: 17px; font-weight: 750; letter-spacing: -0.025em;
-      font-variant-numeric: tabular-nums; line-height: 1.2;
+      font-size: 16.5px; font-weight: 750; letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums; line-height: 1.15;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .m-val.accent { color: var(--accent); }
     .m-sub {
       font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .hit-track {
+      height: 3px; border-radius: 999px;
+      background: color-mix(in srgb, var(--surface-3) 85%, transparent);
+      overflow: hidden; margin-top: 1px;
+    }
+    .hit-fill {
+      height: 100%; border-radius: 999px; background: var(--cyan);
+      transition: width 0.25s ease;
     }
 
     .sec-lbl {
@@ -92,11 +133,12 @@
     }
     .rows {
       display: flex; flex-direction: column; gap: 5px;
-      flex: 1; justify-content: center; min-height: 44px;
+      flex: 1; justify-content: flex-start; min-height: 74px;
+      overflow-y: auto;
     }
     .row {
       display: flex; flex-direction: column; gap: 3px;
-      margin: 0 -6px; padding: 3px 6px; border-radius: 9px;
+      margin: 0 -6px; padding: 3px 6px; border-radius: 8px;
       transition: background 0.14s;
     }
     .row:hover { background: color-mix(in srgb, var(--surface-2) 62%, transparent); }
@@ -111,7 +153,12 @@
     .row-meta { font-size: 10px; color: var(--text-3); font-weight: 400; margin-left: 4px; }
     .row-val { font-weight: 650; color: var(--text-2); flex-shrink: 0; }
     .track { height: 3px; border-radius: 999px; background: color-mix(in srgb, var(--surface-3) 85%, transparent); overflow: hidden; }
-    .fill { height: 100%; border-radius: 999px; }
+    .fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+
+    .empty {
+      flex: 1; display: grid; place-items: center; text-align: center;
+      font-size: 11px; color: var(--text-3); padding: 8px;
+    }
 
     .foot {
       padding-top: 6px;
@@ -125,191 +172,291 @@
 <body>
   <div id="root"></div>
   <script>
-    const root = document.getElementById("root");
-    const COLORS = ["var(--accent)", "var(--blue)", "var(--cyan)", "var(--violet)"];
-    let expanded = false;
-    let data = null;
+    (() => {
+      "use strict";
+      const root = document.getElementById("root");
+      const COLORS = ["var(--accent)", "var(--blue)", "var(--cyan)", "var(--violet)"];
+      let expanded = false;
+      let inPip = false;
+      let data = null;
+      let fetchedAt = 0;
+      let loading = false;
+      let loadError = false;
 
-    function fmtAge(ms) {
-      if (ms === null || ms === undefined || !Number.isFinite(ms)) return "";
-      const s = Math.max(0, Math.round(ms / 1000));
-      if (s < 45) return "刚刚";
-      if (s < 3600) return `${Math.round(s / 60)}m前`;
-      if (s < 86400) return `${Math.round(s / 3600)}h前`;
-      return `${Math.round(s / 86400)}d前`;
-    }
-
-    function renderOrb() {
-      const live = data?.live_tps ?? data?.today?.tps;
-      const status = data?.status || "idle";
-      const hit = Math.max(0, Math.min(100, Number(data?.today?.cache_hit) || 0));
-      const num = live != null ? Number(live).toFixed(0) : "—";
-      const tag = status === "live" ? "tok/s 实时" : status === "recent" ? "tok/s 近期" : "tok/s 今日";
-      const r = 30, c = 2 * Math.PI * r;
-      const dash = (hit / 100) * c;
-      const strokeColor = status === "live" ? "var(--green)" : status === "recent" ? "var(--accent)" : "var(--blue)";
-
-      root.innerHTML = `
-        <div class="orb" title="点击展开">
-          <svg class="orb-svg" viewBox="0 0 68 68">
-            <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="2.6" />
-            <circle cx="34" cy="34" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="2.6"
-              stroke-linecap="round" stroke-dasharray="${(data ? dash : c * 0.35).toFixed(1)} ${c.toFixed(1)}" />
-          </svg>
-          <div class="orb-val">${num}</div>
-          <div class="orb-unit">${tag}</div>
-        </div>`;
-    }
-
-    function renderPanel() {
-      const status = data?.status || "idle";
-      const statusText = status === "live" ? "实时活跃" : status === "recent" ? "近期活跃" : "今日基线";
-      const liveTps = data?.live_tps ?? data?.today?.tps;
-      const tpsText = liveTps != null ? `${Number(liveTps).toFixed(1)} tok/s` : "—";
-      const ttft = data?.live_ttft_ms ?? data?.today?.ttft_ms;
-      const hit = data?.today?.cache_hit ?? 0;
-      const activeCnt = data?.active_count || 0;
-
-      let liveSub = "暂无实时请求";
-      if (status === "live" || status === "recent") {
-        const age = fmtAge(data?.age_ms);
-        if (activeCnt > 1) liveSub = `${activeCnt} 个项目均值 · ${age}`;
-        else if (data?.projects?.[0]) liveSub = `${data.projects[0].project} · ${age}`;
-        else liveSub = `${data?.latest_model || "最近请求"} · ${age}`;
-      } else if (data?.today?.tps != null) {
-        liveSub = `今日中位 · ${data.today.speed_n || 0} 次采样`;
+      function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
 
-      const projects = data?.projects || [];
-      const topModels = data?.top_models || [];
-      const showingProjects = projects.length > 0;
-      const listTitle = showingProjects
-        ? activeCnt > 1
-          ? `活跃项目速度 · ${activeCnt} 个项目`
-          : "当前活跃项目"
-        : "今日最快模型";
-
-      const items = showingProjects
-        ? projects.slice(0, 3).map((p) => ({
-            name: p.project,
-            meta: `${p.model ? p.model + " · " : ""}${fmtAge(p.age_ms)}`,
-            val: p.tps != null ? `${Number(p.tps).toFixed(1)} tok/s` : "—",
-            num: Number(p.tps) || 0,
-          }))
-        : topModels.slice(0, 3).map((m) => ({
-            name: m.model,
-            meta: `${m.n} 次`,
-            val: `${Number(m.tps).toFixed(1)} tok/s`,
-            num: Number(m.tps) || 0,
-          }));
-
-      const maxVal = Math.max(1, ...items.map((x) => x.num));
-      const rowsHtml = items.length
-        ? items.map((x, i) => `
-            <div class="row">
-              <div class="row-top">
-                <span class="row-name">${x.name}<span class="row-meta">${x.meta}</span></span>
-                <span class="row-val">${x.val}</span>
-              </div>
-              <div class="track"><div class="fill" style="width:${Math.round((x.num / maxVal) * 100)}%;background:${COLORS[i % COLORS.length]}"></div></div>
-            </div>`).join("")
-        : `<div style="font-size:11px;color:var(--text-3);text-align:center">等待生成请求采样…</div>`;
-
-      root.innerHTML = `
-        <div class="panel">
-          <div class="head">
-            <div class="title">
-              <span>生成速度</span>
-              <span class="status-pill ${status}"><i class="status-dot"></i>${statusText}</span>
-            </div>
-            <button type="button" class="btn-flat" id="btn-col">收起</button>
-          </div>
-          <div class="hero">
-            <div class="metric">
-              <span class="m-lbl">${showingProjects && activeCnt > 1 ? "多项目均速" : status === "idle" ? "今日中位速度" : "实时速度"}</span>
-              <span class="m-val accent">${tpsText}</span>
-              <span class="m-sub">${liveSub}</span>
-            </div>
-            <div class="metric">
-              <span class="m-lbl">首字 / 缓存命中</span>
-              <span class="m-val">${MimoPlugin.utils.formatMs(ttft)}</span>
-              <span class="m-sub">缓存命中 ${hit}%</span>
-            </div>
-          </div>
-          <div class="sec-lbl"><span>${listTitle}</span></div>
-          <div class="rows">${rowsHtml}</div>
-          <div class="foot">
-            <span>今日 <strong>${data?.today?.tokens_fmt || "0"}</strong> · <strong>${data?.today?.turns || 0}</strong> 轮</span>
-            <span>均速 <strong>${data?.today?.tps != null ? Number(data.today.tps).toFixed(1) + " tok/s" : "—"}</strong></span>
-          </div>
-        </div>`;
-
-      document.getElementById("btn-col")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        MimoPlugin.ui.collapse();
-      });
-    }
-
-    let lastSig = "";
-    let pendingRender = false;
-    document.addEventListener("mouseleave", () => {
-      if (pendingRender) {
-        pendingRender = false;
-        render();
+      function fmtAge(ms) {
+        if (ms === null || ms === undefined || !Number.isFinite(ms)) return "";
+        const s = Math.max(0, Math.round(ms / 1000));
+        if (s < 45) return "刚刚";
+        if (s < 3600) return `${Math.round(s / 60)}m前`;
+        if (s < 86400) return `${Math.round(s / 3600)}h前`;
+        return `${Math.round(s / 86400)}d前`;
       }
-    });
-    function render(force = false) {
-      // 数据没变就不重建 DOM：轮询刷新时不再打断 hover 和展开面板
-      const sig = (expanded ? "1|" : "0|") + JSON.stringify(data);
-      if (!force && sig === lastSig) return;
-      if (!force && document.body.matches(":hover")) {
-        pendingRender = true;
-        return;
-      }
-      lastSig = sig;
-      if (expanded) renderPanel();
-      else renderOrb();
-    }
 
-    async function load() {
-      try {
-        if (typeof MimoPlugin.getLiveSpeed === "function") {
-          const d = await MimoPlugin.getLiveSpeed();
-          if (d?.ok) data = d;
-        } else {
-          const ov = await MimoPlugin.getOverview({ range: "today" });
-          if (ov?.ok) {
-            const t = ov.totals || {};
-            data = {
-              live_tps: t.tps,
-              live_ttft_ms: t.ttft_ms,
-              status: "idle",
-              active_count: 0,
-              projects: [],
-              today: { tps: t.tps, ttft_ms: t.ttft_ms, speed_n: t.speed_n, turns: t.turns, tokens_fmt: t.today_fmt, cache_hit: t.cache_hit },
-              top_models: (ov.by_model || []).filter((m) => m.tps > 0).sort((a, b) => b.tps - a.tps).slice(0, 3).map((m) => ({ model: m.model, tps: m.tps, n: m.turns })),
-            };
-          }
+      function effectiveAgeMs(rawMs) {
+        if (rawMs === null || rawMs === undefined || !Number.isFinite(rawMs)) return null;
+        return rawMs + (fetchedAt ? Math.max(0, Date.now() - fetchedAt) : 0);
+      }
+
+      function resolveView() {
+        const rawStatus = data?.status || "idle";
+        const todayTps = data?.today?.tps ?? null;
+        const todayTtft = data?.today?.ttft_ms ?? null;
+        const liveTps = data?.live_tps ?? null;
+        const liveTtft = data?.live_ttft_ms ?? null;
+        const hit = Math.max(0, Math.min(100, Number(data?.today?.cache_hit) || 0));
+        const activeCnt = Number(data?.active_count) || 0;
+        const ageStr = fmtAge(effectiveAgeMs(data?.age_ms));
+
+        if (rawStatus === "live") {
+          return {
+            status: "live",
+            badgeText: "实时活跃",
+            heroLabel: activeCnt > 1 ? "多项目均速" : "实时速度",
+            heroTps: liveTps ?? todayTps,
+            heroSub: activeCnt > 1
+              ? `${activeCnt} 个项目均值 · ${ageStr}`
+              : (data?.projects?.[0] ? `${data.projects[0].project} · ${ageStr}` : `${data?.latest_model || "最近请求"} · ${ageStr}`),
+            ttft: liveTtft ?? todayTtft,
+            listTitle: activeCnt > 1 ? `当前活跃项目 · ${activeCnt} 个` : "当前活跃项目",
+            listHint: "近 5 分钟内",
+            useProjects: true,
+          };
         }
-      } catch (_) {}
-      render();
-    }
 
-    renderOrb();
+        if (rawStatus === "recent") {
+          return {
+            status: "recent",
+            badgeText: "近期活跃",
+            heroLabel: activeCnt > 1 ? "近期多项目均速" : "近期速度",
+            heroTps: liveTps ?? todayTps,
+            heroSub: activeCnt > 1
+              ? `${activeCnt} 个项目均值 · ${ageStr}`
+              : (data?.projects?.[0] ? `${data.projects[0].project} · ${ageStr}` : `${data?.latest_model || "最近请求"} · ${ageStr}`),
+            ttft: liveTtft ?? todayTtft,
+            listTitle: activeCnt > 1 ? `近期活跃项目 · ${activeCnt} 个` : "近期活跃项目",
+            listHint: "近 15 分钟内",
+            useProjects: true,
+          };
+        }
 
-    MimoPlugin.ready().then(async (ctx) => {
-      expanded = !!ctx.expanded;
-      render();
-      await load();
+        // 空闲态（超过 15 分钟无新请求）：全模块统一按「今日基线」口径展示，避免上下口径打架
+        const hasProjects = (data?.projects || []).length > 0;
+        const hasModels = (data?.top_models || []).length > 0;
+        return {
+          status: "idle",
+          badgeText: "空闲 · 今日基线",
+          heroLabel: "今日中位速度",
+          heroTps: todayTps ?? liveTps,
+          heroSub: todayTps != null
+            ? `今日中位 · ${data.today.speed_n || 0} 次采样`
+            : (ageStr ? `最近记录 · ${ageStr}` : "今日暂无采样"),
+          ttft: todayTtft ?? liveTtft,
+          listTitle: hasModels ? "今日最快模型" : hasProjects ? "近 1 小时项目" : "今日最快模型",
+          listHint: hasModels ? "按中位速度" : "近 60 分钟",
+          useProjects: !hasModels && hasProjects,
+          showModelsWhenIdle: hasModels,
+          showRecentProjectsWhenIdle: !hasModels && hasProjects,
+        };
+      }
+
+      function renderOrb() {
+        const v = resolveView();
+        const hit = Math.max(0, Math.min(100, Number(data?.today?.cache_hit) || 0));
+        const num = loadError ? "!" : !data ? "…" : v.heroTps != null ? Number(v.heroTps).toFixed(0) : "—";
+        const r = 30, c = 2 * Math.PI * r;
+        const dash = data ? (hit / 100) * c : c * 0.35;
+        const strokeColor = loadError
+          ? "var(--red)"
+          : v.status === "live"
+            ? "var(--green)"
+            : v.status === "recent"
+              ? "var(--accent)"
+              : "var(--blue)";
+        const orbTitle = loadError
+          ? "加载失败，点击展开重试"
+          : `点击展开 · ${v.badgeText}${v.heroTps != null ? ` · ${Number(v.heroTps).toFixed(1)} tok/s` : ""} · 缓存命中 ${hit}%`;
+
+        root.innerHTML = `
+          <div class="orb" title="${esc(orbTitle)}">
+            <svg class="orb-svg" viewBox="0 0 68 68">
+              <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="2.6" />
+              <circle cx="34" cy="34" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="2.6"
+                stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" />
+            </svg>
+            <span class="orb-dot ${loadError ? "err" : v.status}"></span>
+            <div class="orb-val">${esc(num)}</div>
+            <div class="orb-unit">${loadError ? "重试" : "tok/s"}</div>
+          </div>`;
+      }
+
+      function renderPanel() {
+        const v = resolveView();
+        const hit = Math.max(0, Math.min(100, Number(data?.today?.cache_hit) || 0));
+        const tpsText = loadError ? "加载失败" : !data ? "…" : v.heroTps != null ? `${Number(v.heroTps).toFixed(1)} tok/s` : "—";
+        const closeLbl = inPip ? "收回" : "收起";
+
+        const projects = data?.projects || [];
+        const topModels = data?.top_models || [];
+        const useProjects = v.useProjects;
+        const rawItems = useProjects
+          ? projects.slice(0, 4).map((p) => ({
+              name: p.project,
+              meta: `${p.model ? p.model + " · " : ""}${p.turns ? p.turns + "轮 · " : ""}${fmtAge(effectiveAgeMs(p.age_ms))}`,
+              val: p.tps != null ? `${Number(p.tps).toFixed(1)} tok/s` : "—",
+              num: Number(p.tps) || 0,
+            }))
+          : topModels.slice(0, 4).map((m) => ({
+              name: m.model,
+              meta: `${m.n} 次采样`,
+              val: `${Number(m.tps).toFixed(1)} tok/s`,
+              num: Number(m.tps) || 0,
+            }));
+
+        const maxVal = Math.max(1, ...rawItems.map((x) => x.num));
+        const rowsHtml = rawItems.length
+          ? rawItems.map((x, i) => `
+              <div class="row">
+                <div class="row-top">
+                  <span class="row-name" title="${esc(x.name)}">${esc(x.name)}<span class="row-meta">${esc(x.meta)}</span></span>
+                  <span class="row-val">${esc(x.val)}</span>
+                </div>
+                <div class="track"><div class="fill" style="width:${Math.round((x.num / maxVal) * 100)}%;background:${COLORS[i % COLORS.length]}"></div></div>
+              </div>`).join("")
+          : `<div class="empty">${loadError ? "数据加载失败，请点右上角刷新重试" : "等待生成请求采样…"}</div>`;
+
+        const footerRight = data?.today?.tps != null
+          ? `今日中位 <strong>${Number(data.today.tps).toFixed(1)} tok/s</strong>`
+          : `今日中位 <strong>—</strong>`;
+
+        root.innerHTML = `
+          <div class="panel">
+            <div class="head">
+              <div class="title">
+                <span>生成速度</span>
+                <span class="status-pill ${v.status}"><i class="status-dot"></i>${esc(v.badgeText)}</span>
+              </div>
+              <div class="head-acts">
+                <button type="button" class="btn-icon${loading ? " spinning" : ""}" id="btn-ref" title="刷新速度数据" aria-label="刷新">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button type="button" class="btn-flat" id="btn-col">${closeLbl}</button>
+              </div>
+            </div>
+            <div class="hero">
+              <div class="metric">
+                <span class="m-lbl">${esc(v.heroLabel)}</span>
+                <span class="m-val accent">${esc(tpsText)}</span>
+                <span class="m-sub" title="${esc(v.heroSub)}">${esc(v.heroSub)}</span>
+              </div>
+              <div class="metric">
+                <span class="m-lbl">首字 / 缓存命中</span>
+                <span class="m-val">${esc(MimoPlugin.utils.formatMs(v.ttft))}</span>
+                <span class="m-sub">缓存命中 ${hit}%</span>
+                <div class="hit-track"><div class="hit-fill" style="width:${hit}%"></div></div>
+              </div>
+            </div>
+            <div class="sec-lbl"><span>${esc(v.listTitle)}</span><span>${esc(v.listHint)}</span></div>
+            <div class="rows">${rowsHtml}</div>
+            <div class="foot">
+              <span>今日 <strong>${esc(data?.today?.tokens_fmt || "0")}</strong> · <strong>${Number(data?.today?.turns || 0).toLocaleString("zh-CN")}</strong> 轮</span>
+              <span>${footerRight}</span>
+            </div>
+          </div>`;
+
+        document.getElementById("btn-col")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          MimoPlugin.ui.collapse();
+        });
+        document.getElementById("btn-ref")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          load(true);
+        });
+      }
+
+      let lastSig = "";
+      let pendingRender = false;
+      document.addEventListener("mouseleave", () => {
+        if (pendingRender) {
+          pendingRender = false;
+          render();
+        }
+      });
+      function render(force = false) {
+        const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") + (loadError ? "e|" : "") + JSON.stringify(data);
+        if (!force && sig === lastSig) return;
+        if (!force && document.body.matches(":hover")) {
+          pendingRender = true;
+          return;
+        }
+        lastSig = sig;
+        if (expanded) renderPanel();
+        else renderOrb();
+      }
+
+      async function load(manual = false) {
+        if (loading) return;
+        loading = true;
+        loadError = false;
+        if (expanded) {
+          document.getElementById("btn-ref")?.classList.add("spinning");
+        }
+        try {
+          if (typeof MimoPlugin.getLiveSpeed === "function") {
+            const d = await MimoPlugin.getLiveSpeed();
+            if (d?.ok) {
+              data = d;
+              fetchedAt = Date.now();
+            } else {
+              loadError = true;
+            }
+          } else {
+            const ov = await MimoPlugin.getOverview({ range: "today" });
+            if (ov?.ok) {
+              const t = ov.totals || {};
+              data = {
+                live_tps: t.tps,
+                live_ttft_ms: t.ttft_ms,
+                status: "idle",
+                active_count: 0,
+                projects: [],
+                today: { tps: t.tps, ttft_ms: t.ttft_ms, speed_n: t.speed_n, turns: t.turns, tokens_fmt: t.today_fmt, cache_hit: t.cache_hit },
+                top_models: (ov.by_model || []).filter((m) => m.tps > 0).sort((a, b) => b.tps - a.tps).slice(0, 4).map((m) => ({ model: m.model, tps: m.tps, n: m.turns })),
+              };
+              fetchedAt = Date.now();
+            } else {
+              loadError = true;
+            }
+          }
+        } catch (_) {
+          loadError = true;
+        } finally {
+          loading = false;
+          render(manual);
+        }
+      }
+
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
         render(true);
       });
-      MimoPlugin.on("data:update", () => load());
-      setInterval(() => {
-        if (!document.hidden) load();
-      }, 8000);
-    });
+
+      renderOrb();
+
+      MimoPlugin.ready().then(async (ctx) => {
+        expanded = !!ctx?.expanded;
+        inPip = !!ctx?.inPip;
+        render(true);
+        await load();
+        MimoPlugin.on("data:update", () => load());
+        setInterval(() => {
+          if (!document.hidden) load();
+        }, 8000);
+      });
+    })();
   </script>
 </body>
 </html>

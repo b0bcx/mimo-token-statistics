@@ -1,8 +1,8 @@
 {
   "name": "price-radar",
   "display_name": "模型价格雷达",
-  "description": "把已配价模型按「每 1 元产出多少 token」排名，直接回答同样一块钱哪个模型最划算，附实际单价与生成速度",
-  "version": "1.0.0",
+  "description": "对比各模型的实际综合性价比（含缓存命中后的每元产出）与生成速度，支持今天 / 近 7 天 / 近 30 天切换",
+  "version": "2.1.0",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "🎯",
@@ -13,8 +13,8 @@
     "height": "auto"
   },
   "expanded_size": {
-    "width": 344,
-    "height": 252
+    "width": 356,
+    "height": 288
   },
   "expand_on_click": true,
   "default_position": {
@@ -27,7 +27,6 @@
   "permissions": [
     "stats:read",
     "storage:read",
-    "storage:write",
-    "prices:read"
+    "storage:write"
   ]
 }

@@ -14,7 +14,7 @@
     #root { width: 100%; height: 100%; }
 
     .pill {
-      display: inline-flex; align-items: center; gap: 9px;
+      display: inline-flex; align-items: center; gap: 8px;
       width: max-content; height: 38px; padding: 0 7px 0 14px;
       white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums;
       cursor: pointer;
@@ -24,8 +24,9 @@
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 18%, transparent); flex-shrink: 0;
     }
     .pill-label { font-size: 11.5px; font-weight: 550; color: var(--text-3); }
-    .pill-val { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
-    .pill-sub { font-size: 11px; font-weight: 550; color: var(--text-3); }
+    .pill-val { font-size: 13px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+    .pill-val.muted { font-size: 11.5px; color: var(--yellow); }
+    .pill-sub { font-size: 11px; font-weight: 550; color: var(--text-3); max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
     .pill-btn {
       flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px;
       font-size: 11px; font-weight: 600; color: var(--violet);
@@ -38,7 +39,17 @@
     .win { display: flex; flex-direction: column; height: 100%; padding: 12px 14px 11px; gap: 8px; }
     .win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .win-title { font-size: 12.5px; font-weight: 650; color: var(--text); }
-    .win-sub { font-size: 10.5px; color: var(--text-3); }
+    .win-sub { font-size: 10px; color: var(--text-3); margin-top: 1px; }
+    .head-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .btn-icon {
+      width: 22px; height: 22px; border-radius: 999px; border: 0; padding: 0;
+      display: grid; place-items: center;
+      color: var(--text-3); background: transparent; cursor: pointer;
+      transition: color 0.14s, background 0.14s;
+    }
+    .btn-icon:hover { color: var(--text); background: var(--surface-2); }
+    .btn-icon.spinning svg { animation: spin 0.6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .btn-flat {
       height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
       font-size: 11px; font-weight: 550; color: var(--text-3); background: var(--surface-2);
@@ -46,10 +57,36 @@
     }
     .btn-flat:hover { color: var(--text); background: var(--surface-3); }
 
-    .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .seg {
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 2.5px; border-radius: 999px;
+      background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+    }
+    .seg button {
+      height: 21px; padding: 0 8px; border-radius: 999px; border: 0;
+      font-size: 10.5px; font-weight: 550; color: var(--text-3);
+      background: transparent; cursor: pointer;
+      transition: background 0.14s, color 0.14s;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.active {
+      background: var(--violet); color: #fff; font-weight: 600;
+    }
+    .seg.alt button.active {
+      background: var(--bg-elevated); color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+
+    .rows {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column; gap: 6px;
+      overflow-y: auto; padding-right: 1px;
+    }
+    .rows.is-loading { opacity: 0.5; transition: opacity 0.15s; }
     .row {
       display: flex; flex-direction: column; gap: 3px;
-      margin: 0 -6px; padding: 3px 6px; border-radius: 9px;
+      margin: 0 -5px; padding: 4px 5px; border-radius: 9px;
       transition: background 0.14s;
     }
     .row:hover { background: color-mix(in srgb, var(--surface-2) 62%, transparent); }
@@ -57,20 +94,31 @@
       display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
       font-size: 11px; font-variant-numeric: tabular-nums;
     }
+    .row-name-wrap {
+      display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1;
+    }
     .row-name {
       font-weight: 600; color: var(--text);
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
     }
     .row-tag {
-      font-size: 9.5px; font-weight: 600; color: var(--violet);
-      background: color-mix(in srgb, var(--violet) 14%, transparent);
-      padding: 1px 6px; border-radius: 999px; margin-right: 5px;
+      font-size: 9px; font-weight: 650; color: var(--violet);
+      background: color-mix(in srgb, var(--violet) 15%, transparent);
+      padding: 1px 5.5px; border-radius: 999px; flex-shrink: 0;
     }
-    .row-val { font-weight: 650; color: var(--text-2); flex-shrink: 0; }
-    .row-meta { font-size: 10px; color: var(--text-3); }
+    .row-tag.speed {
+      color: var(--green);
+      background: color-mix(in srgb, var(--green) 14%, transparent);
+    }
+    .row-val { font-weight: 700; color: var(--text); flex-shrink: 0; }
+    .row-meta { font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; }
     .track { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--surface-3) 85%, transparent); overflow: hidden; }
-    .fill { height: 100%; border-radius: 999px; background: var(--violet); }
-    .empty { flex: 1; display: grid; place-items: center; color: var(--text-3); font-size: 11px; }
+    .fill { height: 100%; border-radius: 999px; background: var(--violet); transition: width 0.25s ease; }
+    .fill.speed { background: var(--green); }
+    .empty {
+      flex: 1; display: grid; place-items: center; text-align: center;
+      color: var(--text-3); font-size: 11px; line-height: 1.55; padding: 12px;
+    }
   </style>
 </head>
 <body>
@@ -78,42 +126,106 @@
   <script>
     (() => {
       "use strict";
+      const RANGES = {
+        today: { label: "今天", short: "今日" },
+        "7": { label: "7天", short: "近7天" },
+        "30": { label: "30天", short: "近30天" },
+      };
+
       const root = document.getElementById("root");
       let expanded = false;
+      let inPip = false;
+      let range = "7";
+      let mode = "value"; // "value" | "speed"
       let overview = null;
-      let lastSig = "";
+      let loading = false;
+      let loadError = false;
 
-      // 每 1 元能产出多少 tokens：费用相同时比产出，产出相同时比单价
-      function rows() {
-        const models = (overview?.by_model || []).filter((m) => m && m.cost > 0 && m.tokens > 0);
-        return models
-          .map((m) => ({
-            model: m.model,
-            perYuan: m.tokens / m.cost,                       // tokens / ¥
-            unit: m.cost / (m.tokens / 1e6),                  // 实际 ¥ / 1M tokens
-            tps: m.tps || 0,
-            cost: m.cost,
-          }))
-          .sort((a, b) => b.perYuan - a.perYuan);
+      function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       }
 
-      function fmtPerYuan(v) {
+      function currencySym() {
+        return overview?.money?.symbol || MimoPlugin.utils.getContext()?.money?.symbol || "¥";
+      }
+
+      function valueRows() {
+        return (overview?.by_model || [])
+          .filter((m) => m && m.cost > 0 && m.tokens > 0)
+          .map((m) => ({
+            model: m.model,
+            perUnit: m.tokens / m.cost,
+            unitCost: m.cost / (m.tokens / 1e6),
+            tps: Number(m.tps) || 0,
+            ttft: m.ttft_ms ?? null,
+            cacheHit: Number(m.cache_hit) || 0,
+            cost: Number(m.cost) || 0,
+            costFmt: m.cost_fmt || MimoPlugin.utils.formatMoney(m.cost, currencySym()),
+            turns: Number(m.turns) || 0,
+          }))
+          .sort((a, b) => b.perUnit - a.perUnit);
+      }
+
+      function speedRows() {
+        return (overview?.by_model || [])
+          .filter((m) => m && Number(m.tps) > 0)
+          .map((m) => {
+            const cost = Number(m.cost) || 0;
+            const tokens = Number(m.tokens) || 0;
+            return {
+              model: m.model,
+              tps: Number(m.tps) || 0,
+              ttft: m.ttft_ms ?? null,
+              cacheHit: Number(m.cache_hit) || 0,
+              unitCost: cost > 0 && tokens > 0 ? cost / (tokens / 1e6) : null,
+              costFmt: cost > 0 ? (m.cost_fmt || MimoPlugin.utils.formatMoney(cost, currencySym())) : "未配价",
+              turns: Number(m.turns) || 0,
+            };
+          })
+          .sort((a, b) => b.tps - a.tps);
+      }
+
+      function fmtPerUnit(v) {
         const n = Number(v) || 0;
         if (n >= 1e8) return (n / 1e8).toFixed(2) + " 亿";
         if (n >= 1e4) return (n / 1e4).toFixed(1) + " 万";
-        return Math.round(n).toLocaleString();
+        return Math.round(n).toLocaleString("zh-CN");
       }
 
       function renderPill() {
-        const list = rows();
-        const best = list[0];
+        const vList = valueRows();
+        const best = vList[0];
+        const sym = esc(currencySym());
+        const rangeLbl = RANGES[range]?.short || "近7天";
+
+        let valHtml = `<span class="pill-val">…</span>`;
+        let subHtml = "";
+        if (loadError) {
+          valHtml = `<span class="pill-val muted">加载失败</span>`;
+        } else if (overview) {
+          if (mode === "speed") {
+            const fast = speedRows()[0];
+            if (fast) {
+              valHtml = `<span class="pill-val">${Number(fast.tps).toFixed(1)} tok/s</span>`;
+              subHtml = `<span class="pill-sub" title="${esc(fast.model)}">${esc(fast.model)}</span>`;
+            } else {
+              valHtml = `<span class="pill-val">暂无速度样本</span>`;
+            }
+          } else if (best) {
+            valHtml = `<span class="pill-val">${sym}1 ≈ ${esc(fmtPerUnit(best.perUnit))} tok</span>`;
+            subHtml = `<span class="pill-sub" title="${esc(best.model)}">${esc(best.model)}</span>`;
+          } else {
+            valHtml = `<span class="pill-val muted" title="当前周期无已配价模型消耗，点击查看设置提示">未配价</span>`;
+          }
+        }
+
         root.innerHTML = `
           <div class="pill" title="点击展开模型价格雷达">
             <span class="pill-dot"></span>
-            <span class="pill-label">性价比</span>
-            <span class="pill-val">${best ? "¥1 ≈ " + fmtPerYuan(best.perYuan) + " tok" : "…"}</span>
-            ${best ? `<span class="pill-sub">${best.model}</span>` : ""}
-            <button type="button" class="pill-btn" id="btn-exp">排名 ↗</button>
+            <span class="pill-label">${esc(rangeLbl)}${mode === "speed" ? "最快" : "性价比"}</span>
+            ${valHtml}
+            ${subHtml}
+            <button type="button" class="pill-btn" id="btn-exp">${mode === "speed" ? "速度榜 ↗" : "排名 ↗"}</button>
           </div>`;
         document.getElementById("btn-exp")?.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -122,39 +234,115 @@
       }
 
       function renderWin() {
-        const list = rows().slice(0, 5);
-        const max = Math.max(1, ...list.map((x) => x.perYuan));
-        const rowsHtml = list.length
-          ? list
-              .map((x, i) => `
+        const sym = currencySym();
+        const rangeBtns = Object.entries(RANGES)
+          .map(([k, cfg]) => `<button type="button" data-range="${k}" class="${range === k ? "active" : ""}">${cfg.label}</button>`)
+          .join("");
+        const modeBtns = `
+          <button type="button" data-mode="value" class="${mode === "value" ? "active" : ""}">性价比</button>
+          <button type="button" data-mode="speed" class="${mode === "speed" ? "active" : ""}">生成速度</button>
+        `;
+
+        let rowsHtml = "";
+        if (loadError) {
+          rowsHtml = `<div class="empty">数据加载失败，请点右上角刷新重试</div>`;
+        } else if (!overview && loading) {
+          rowsHtml = `<div class="empty">正在汇总模型数据…</div>`;
+        } else if (mode === "value") {
+          const list = valueRows();
+          const max = Math.max(1, ...list.map((x) => x.perUnit));
+          rowsHtml = list.length
+            ? list.map((x, i) => `
                 <div class="row">
                   <div class="row-top">
-                    <span class="row-name">${i === 0 ? '<span class="row-tag">最划算</span>' : ""}${x.model}</span>
-                    <span class="row-val">¥1 ≈ ${fmtPerYuan(x.perYuan)} tok</span>
+                    <span class="row-name-wrap">
+                      ${i === 0 ? '<span class="row-tag">最划算</span>' : ""}
+                      <span class="row-name" title="${esc(x.model)}">${esc(x.model)}</span>
+                    </span>
+                    <span class="row-val">${esc(sym)}1 ≈ ${esc(fmtPerUnit(x.perUnit))} tok</span>
                   </div>
-                  <div class="track"><div class="fill" style="width:${Math.round((x.perYuan / max) * 100)}%;opacity:${(1 - i * 0.14).toFixed(2)}"></div></div>
+                  <div class="track"><div class="fill" style="width:${Math.round((x.perUnit / max) * 100)}%;opacity:${Math.max(0.32, 1 - i * 0.16).toFixed(2)}"></div></div>
                   <div class="row-top">
-                    <span class="row-meta">实际单价 ¥${x.unit.toFixed(2)} / 1M${x.tps ? " · " + Number(x.tps).toFixed(1) + " tok/s" : ""}</span>
-                    <span class="row-meta">7 天 ¥${x.cost.toFixed(2)}</span>
+                    <span class="row-meta">综合 ${esc(sym)}${x.unitCost.toFixed(2)}/1M · 命中 ${x.cacheHit}%${x.tps ? ` · ${Number(x.tps).toFixed(1)} tok/s` : ""}</span>
+                    <span class="row-meta">${esc(RANGES[range]?.short || "")} ${esc(x.costFmt)}</span>
                   </div>
-                </div>`)
-              .join("")
-          : `<div class="empty">暂无已配价模型的消耗，先到「设置 → 模型价格」填单价</div>`;
+                </div>`).join("")
+            : `<div class="empty">当前周期暂无已配价模型消耗<br>请先到「设置 → 模型价格」填写模型单价</div>`;
+        } else {
+          const list = speedRows();
+          const max = Math.max(1, ...list.map((x) => x.tps));
+          rowsHtml = list.length
+            ? list.map((x, i) => `
+                <div class="row">
+                  <div class="row-top">
+                    <span class="row-name-wrap">
+                      ${i === 0 ? '<span class="row-tag speed">最快</span>' : ""}
+                      <span class="row-name" title="${esc(x.model)}">${esc(x.model)}</span>
+                    </span>
+                    <span class="row-val">${Number(x.tps).toFixed(1)} tok/s</span>
+                  </div>
+                  <div class="track"><div class="fill speed" style="width:${Math.round((x.tps / max) * 100)}%;opacity:${Math.max(0.32, 1 - i * 0.16).toFixed(2)}"></div></div>
+                  <div class="row-top">
+                    <span class="row-meta">首字 ${esc(MimoPlugin.utils.formatMs(x.ttft))} · 命中 ${x.cacheHit}%${x.unitCost != null ? ` · 综合 ${esc(sym)}${x.unitCost.toFixed(2)}/1M` : ""}</span>
+                    <span class="row-meta">${x.turns.toLocaleString("zh-CN")} 轮</span>
+                  </div>
+                </div>`).join("")
+            : `<div class="empty">当前周期暂无有效生成速度采样</div>`;
+        }
+
+        const subtitle = mode === "value"
+          ? `${RANGES[range]?.short || "近7天"} · 含缓存命中后的每 1 ${sym} 实际产出`
+          : `${RANGES[range]?.short || "近7天"} · 按逐请求中位解码速度排序`;
+        const closeLbl = inPip ? "收回" : "收起";
 
         root.innerHTML = `
           <div class="win">
             <div class="win-head">
-              <div>
+              <div style="min-width:0">
                 <div class="win-title">模型价格雷达</div>
-                <div class="win-sub">近 7 天 · 每 1 元产出的 tokens</div>
+                <div class="win-sub">${esc(subtitle)}</div>
               </div>
-              <button type="button" class="btn-flat" id="btn-col">收起</button>
+              <div class="head-acts">
+                <button type="button" class="btn-icon${loading ? " spinning" : ""}" id="btn-ref" title="刷新榜单数据" aria-label="刷新">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+                <button type="button" class="btn-flat" id="btn-col">${closeLbl}</button>
+              </div>
             </div>
-            <div class="rows">${rowsHtml}</div>
+            <div class="toolbar">
+              <div class="seg" id="seg-range">${rangeBtns}</div>
+              <div class="seg alt" id="seg-mode">${modeBtns}</div>
+            </div>
+            <div class="rows${loading && overview ? " is-loading" : ""}" id="rows-box">${rowsHtml}</div>
           </div>`;
+
         document.getElementById("btn-col")?.addEventListener("click", (e) => {
           e.stopPropagation();
           MimoPlugin.ui.collapse();
+        });
+        document.getElementById("btn-ref")?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          load(true);
+        });
+        root.querySelectorAll("#seg-range [data-range]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const next = btn.dataset.range;
+            if (range === next) return;
+            range = next;
+            MimoPlugin.storage.set("range", range).catch(() => {});
+            load();
+          });
+        });
+        root.querySelectorAll("#seg-mode [data-mode]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const next = btn.dataset.mode;
+            if (mode === next) return;
+            mode = next;
+            MimoPlugin.storage.set("mode", mode).catch(() => {});
+            render(true);
+          });
         });
       }
 
@@ -166,29 +354,40 @@
         }
       });
 
+      let lastSig = "";
       function render(force = false) {
-        const sig = (expanded ? "1|" : "0|") + JSON.stringify(overview?.by_model || null);
+        const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") + (loadError ? "e|" : "") +
+          range + "|" + mode + "|" + JSON.stringify(overview?.by_model || null);
         if (!force && sig === lastSig) return;
         if (!force && document.body.matches(":hover")) {
           pendingRender = true;
           return;
         }
         lastSig = sig;
-        // 鼠标停在面板上时先不重绘，避免 hover 状态被刷新冲掉
-
         if (expanded) renderWin();
         else renderPill();
       }
 
-      async function load() {
+      async function load(manual = false) {
+        if (loading) return;
+        loading = true;
+        loadError = false;
+        if (expanded) {
+          document.getElementById("btn-ref")?.classList.add("spinning");
+          if (overview) document.getElementById("rows-box")?.classList.add("is-loading");
+        }
         try {
-          const ov = await MimoPlugin.getOverview({ range: "7" });
+          const ov = await MimoPlugin.getOverview({ range });
           if (ov?.ok) overview = ov;
-        } catch (_) {}
-        render();
+          else loadError = true;
+        } catch (_) {
+          loadError = true;
+        } finally {
+          loading = false;
+          render(manual);
+        }
       }
 
-      // 顶层就监听：host:init 还没回来时点开也不会漏事件
       MimoPlugin.on("expand", ({ expanded: ex }) => {
         expanded = !!ex;
         render(true);
@@ -197,6 +396,15 @@
       renderPill();
       MimoPlugin.ready().then(async (ctx) => {
         expanded = !!ctx?.expanded;
+        inPip = !!ctx?.inPip;
+        try {
+          const [savedRange, savedMode] = await Promise.all([
+            MimoPlugin.storage.get("range", "7"),
+            MimoPlugin.storage.get("mode", "value"),
+          ]);
+          if (RANGES[savedRange]) range = savedRange;
+          if (savedMode === "value" || savedMode === "speed") mode = savedMode;
+        } catch (_) {}
         render(true);
         await load();
         MimoPlugin.on("data:update", () => load());

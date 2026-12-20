@@ -12,6 +12,7 @@
   let lastSizeSent = "";
   let resizeObserver = null;
   let lastPointer = null; // 最后一次按下的位置（iframe 视口坐标），收起时用来贴住鼠标
+  let suppressUiExpandUntil = 0;
   let resetDragState = () => {};
 
   // 基础兜底样式：避免插件未设置背景时 iframe 画布透出白底（用户看到的「白色卡片」）
@@ -228,6 +229,7 @@
       clickEligible = false;
       pressMoved = false;
       if (shouldToggle) {
+        suppressUiExpandUntil = Date.now() + 260;
         post({ type: "plugin:ui-expand", expanded: !context?.expanded });
       }
     };
@@ -279,7 +281,7 @@
         document.documentElement.classList.toggle("mimo-dragging", !!payload.dragging);
         if (!payload.dragging) resetDragState();
       } else if (evName === "expand" && payload) {
-        if (context) context.expanded = !!payload.expanded;
+        if (context && !context.inPip) context.expanded = !!payload.expanded;
       } else if (evName === "data:update" && payload?.range && context) {
         context.range = payload.range;
       }
@@ -367,12 +369,15 @@
         if (autoResizeEnabled) reportAutoSize(true);
       },
       expand() {
+        if (Date.now() < suppressUiExpandUntil && !context?.inPip) return;
         post({ type: "plugin:ui-expand", expanded: true, pointer: lastPointer });
       },
       collapse() {
+        if (Date.now() < suppressUiExpandUntil && !context?.inPip) return;
         post({ type: "plugin:ui-expand", expanded: false, pointer: lastPointer });
       },
       toggle() {
+        if (Date.now() < suppressUiExpandUntil && !context?.inPip) return;
         post({ type: "plugin:ui-expand", expanded: context ? !context.expanded : true, pointer: lastPointer });
       },
       notify(message, tone = "info") {
