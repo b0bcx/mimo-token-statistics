@@ -2984,8 +2984,8 @@
     const ms = Math.max(5, Number(state.refreshSec) || 15) * 1000;
     state.timer = setInterval(() => {
       if (document.hidden) return;
-      // 面板/抽屉开着时不后台刷新，避免在填价格时被重渲染打断
-      if (settingsOpen() || drawerOpen()) return;
+      // 设置弹窗/抽屉是独立 DOM，重绘主页不会打断弹窗里的输入；
+      // 抽屉内容由 renderAll 里的 scheduleDrawerRefresh 静默跟随（保滚动、不闪加载）
       loadOverview();
     }, ms);
   }
