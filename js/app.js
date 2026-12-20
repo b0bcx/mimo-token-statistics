@@ -1225,7 +1225,9 @@
       for (let i = 0; i < bars.children.length; i++) {
         const node = bars.children[i];
         const s = stacks[i];
-        const color = MODEL_COLORS[i % MODEL_COLORS.length];
+        // 颜色按模型在全局序（与图例同源）取：某时段缺席的模型不能把后面模型的颜色顶掉
+        const gi = s ? hourlyCache.models.indexOf(s.model) : -1;
+        const color = MODEL_COLORS[(gi >= 0 ? gi : i) % MODEL_COLORS.length];
         node.style.background = color;
         node.style.height = s ? `${((s.tokens || 0) / totalStack) * 100}%` : "0%";
       }
@@ -1319,11 +1321,12 @@
     const html = stacks
       .map((s, i) => {
         const share = round1((s.tokens / sum) * 100);
+        const gi = hourlyCache.models.indexOf(s.model);
         return rankRow({
           name: s.model,
           metaHtml: rankMetaHtml(s.fmt || formatTok(s.tokens), share, s),
           pct: share,
-          fillClass: `model-${i % 4}`,
+          fillClass: `model-${(gi >= 0 ? gi : i) % 4}`,
           dataAttrs: modelHoverAttrs({ ...s, share }),
         });
       })
