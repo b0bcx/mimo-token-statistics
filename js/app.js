@@ -1996,7 +1996,6 @@
         },
       ],
       entries: [
-        { model: "deepseek-flash", cache_read: 0.04, input: 2, output: 8, off_peak: "deepseek-offpeak" },
         { model: "deepseek-v4.1-flash", cache_read: 0.04, input: 2, output: 8, off_peak: "deepseek-offpeak" },
         { model: "deepseek-v4-pro", cache_read: 0.3, input: 9, output: 27, off_peak: "deepseek-offpeak" },
       ],
