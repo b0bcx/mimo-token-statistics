@@ -58,12 +58,12 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="./assets/plugins/today-cost-panel.jpeg" alt="今日成本：24 小时柱状图与三个环比"><br><sub>今日成本 · 环比与今日预估</sub></td>
-    <td width="50%"><img src="./assets/plugins/trend-panel.jpeg" alt="多模型费用曲线：按小时的多模型对比"><br><sub>多模型费用曲线 · 按小时对比</sub></td>
+    <td width="50%"><img src="./assets/screenshots/today-cost-panel.jpeg" alt="今日成本：24 小时柱状图与三个环比"><br><sub>今日成本 · 环比与今日预估</sub></td>
+    <td width="50%"><img src="./assets/screenshots/trend-panel.jpeg" alt="多模型费用曲线：按小时的多模型对比"><br><sub>多模型费用曲线 · 按小时对比</sub></td>
   </tr>
   <tr>
-    <td><img src="./assets/plugins/speed-orb-panel.jpeg" alt="实时速度球展开面板"><br><sub>实时速度球 · 展开面板</sub></td>
-    <td><img src="./assets/plugins/radar-panel-value.jpeg" alt="模型价格雷达：每元产出榜"><br><sub>模型价格雷达 · 每元产出</sub></td>
+    <td><img src="./assets/screenshots/speed-orb-panel.jpeg" alt="实时速度球展开面板"><br><sub>实时速度球 · 展开面板</sub></td>
+    <td><img src="./assets/screenshots/radar-panel-value.jpeg" alt="模型价格雷达：每元产出榜"><br><sub>模型价格雷达 · 每元产出</sub></td>
   </tr>
 </table>
 
