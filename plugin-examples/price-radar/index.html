@@ -222,10 +222,10 @@
         root.innerHTML = `
           <div class="pill" title="点击展开模型价格雷达">
             <span class="pill-dot"></span>
-            <span class="pill-label">${esc(rangeLbl)}${mode === "speed" ? "最快" : "性价比"}</span>
+            <span class="pill-label">${esc(rangeLbl)}模型对比</span>
             ${valHtml}
             ${subHtml}
-            <button type="button" class="pill-btn" id="btn-exp">${mode === "speed" ? "速度榜 ↗" : "排名 ↗"}</button>
+            <button type="button" class="pill-btn" id="btn-exp">${mode === "speed" ? "速度榜 ↗" : "对比 ↗"}</button>
           </div>`;
         document.getElementById("btn-exp")?.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -239,7 +239,7 @@
           .map(([k, cfg]) => `<button type="button" data-range="${k}" class="${range === k ? "active" : ""}">${cfg.label}</button>`)
           .join("");
         const modeBtns = `
-          <button type="button" data-mode="value" class="${mode === "value" ? "active" : ""}">性价比</button>
+          <button type="button" data-mode="value" class="${mode === "value" ? "active" : ""}">每元产出</button>
           <button type="button" data-mode="speed" class="${mode === "speed" ? "active" : ""}">生成速度</button>
         `;
 
@@ -331,7 +331,8 @@
             if (range === next) return;
             range = next;
             MimoPlugin.storage.set("range", range).catch(() => {});
-            load();
+            // 用户点击属于明确操作：立刻重绘（选中态 + 灰态），不能被悬停守卫挡住
+            load(true);
           });
         });
         root.querySelectorAll("#seg-mode [data-mode]").forEach((btn) => {
@@ -347,20 +348,43 @@
       }
 
       let pendingRender = false;
-      document.addEventListener("mouseleave", () => {
-        if (pendingRender) {
-          pendingRender = false;
-          render();
+      let flushTimer = 0;
+      let loadedRange = "";
+
+      // 悬停只挡「自动刷新」的重绘，而且只在鼠标压在榜单行上时才挡；
+      // 之前是只要鼠标在卡片里就挡，于是点「30天」既不换高亮也不换数据，得把鼠标移出去才生效
+      const hoveringRanking = () => {
+        for (const el of document.querySelectorAll(":hover")) {
+          if (el.closest && el.closest(".rows")) return true;
         }
-      });
+        return false;
+      };
+
+      function flushPending() {
+        clearTimeout(flushTimer);
+        flushTimer = 0;
+        if (!pendingRender) return;
+        pendingRender = false;
+        render(true);
+      }
+
+      document.addEventListener("mouseleave", flushPending);
+
+      // 加载态单独维护：render() 会按签名跳过重绘，只靠它收尾会把转圈/灰罩永久留在卡上
+      function paintLoading() {
+        document.getElementById("btn-ref")?.classList.toggle("spinning", loading);
+        document.getElementById("rows-box")?.classList.toggle("is-loading", loading && !!overview);
+      }
 
       let lastSig = "";
       function render(force = false) {
         const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") + (loadError ? "e|" : "") +
           range + "|" + mode + "|" + JSON.stringify(overview?.by_model || null);
         if (!force && sig === lastSig) return;
-        if (!force && document.body.matches(":hover")) {
+        if (!force && expanded && hoveringRanking()) {
           pendingRender = true;
+          // 鼠标一直停在榜单上也要有兜底，否则自动刷新的新数据永远不显示
+          if (!flushTimer) flushTimer = setTimeout(flushPending, 1500);
           return;
         }
         lastSig = sig;
@@ -368,24 +392,45 @@
         else renderPill();
       }
 
+      // 精简接口：只回榜单字段（几 KB）。服务端还没重启到这一版时退回整份 overview。
+      async function fetchRank(rk) {
+        if (typeof MimoPlugin.getModelRank === "function") {
+          try {
+            const res = await MimoPlugin.getModelRank({ range: rk });
+            if (res?.ok) return res;
+          } catch (_) {}
+        }
+        return MimoPlugin.getOverview({ range: rk });
+      }
+
       async function load(manual = false) {
-        if (loading) return;
+        if (loading) return; // 结束后按 loadedRange 比对补拉，见下方
         loading = true;
         loadError = false;
+        const want = range;
         if (expanded) {
-          document.getElementById("btn-ref")?.classList.add("spinning");
-          if (overview) document.getElementById("rows-box")?.classList.add("is-loading");
+          paintLoading();
+          // 点下去的瞬间先把选中态和灰态画出来，不等数据回来
+          if (manual) render(true);
         }
         try {
-          const ov = await MimoPlugin.getOverview({ range });
-          if (ov?.ok) overview = ov;
-          else loadError = true;
+          const ov = await fetchRank(want);
+          if (ov?.ok) {
+            overview = ov;
+            loadedRange = String(ov.range || want);
+          } else {
+            loadError = true;
+          }
         } catch (_) {
           loadError = true;
         } finally {
           loading = false;
           render(manual);
+          paintLoading();
         }
+        // 请求期间又切了区间（或服务端回的区间与当前选择不符）：立刻补一次，
+        // 否则会出现「30天」高亮着却显示 7 天数据，而且不会再自我纠正
+        if (!loadError && loadedRange && loadedRange !== String(range)) load(true);
       }
 
       MimoPlugin.on("expand", ({ expanded: ex }) => {

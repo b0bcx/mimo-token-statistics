@@ -2,7 +2,7 @@
   "name": "speed-monitor-orb",
   "display_name": "实时速度悬浮球",
   "description": "实时展示当前活跃项目平均生成速度（多项目并发自动聚合均值，空闲时平滑回落到今日中位速度），点击展开查看各项目速度、首字延迟、缓存命中与今日概览",
-  "version": "2.1.0",
+  "version": "2.2.1",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "⚡",

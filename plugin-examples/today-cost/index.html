@@ -174,8 +174,10 @@
       const root = document.getElementById("root");
       let expanded = false;
       let inPip = false;
-      let today = null;      // 今天按小时
-      let yestHours = null;  // 昨天按小时（用于精确同时段累计）
+      let today = null;        // 今天按小时
+      let yestHours = null;    // 昨天按小时（同时段累计基线）
+      let lastWeekHours = null; // 上周同日按小时（同比基线）
+      let last7Hours = null;   // 前 7 天按小时求和（近 7 日同时段均值基线）
       let overview = null;
       let loading = false;
       let loadError = false;
@@ -187,47 +189,64 @@
       function fmtMoney(v) { return MimoPlugin.utils.formatMoney(Number(v) || 0); }
       function moneySym() { return overview?.money?.symbol || MimoPlugin.utils.getContext()?.money?.symbol || "¥"; }
 
-      function yestDateStr() {
+      function dateStr(offsetDays) {
         const d = new Date();
-        d.setDate(d.getDate() - 1);
+        d.setDate(d.getDate() + offsetDays);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       }
 
-      function deltaText(now, prev, hasPrevData) {
-        if (!hasPrevData || !Number.isFinite(now) || !Number.isFinite(prev) || prev <= 0) {
-          return { text: "无昨日", cls: "flat" };
+      // 统一按「今天 vs 基线」的方向出数：正数=今天花得更多（红），负数=今天更省（绿）
+      function deltaText(now, prev) {
+        if (!Number.isFinite(now) || !Number.isFinite(prev) || prev <= 0) {
+          return { text: "—", cls: "flat", ok: false };
         }
         const pct = ((now - prev) / prev) * 100;
-        if (Math.abs(pct) < 0.5) return { text: "持平", cls: "flat" };
-        return pct > 0
-          ? { text: `昨 +${pct.toFixed(0)}%`, cls: "up" }
-          : { text: `昨 ${pct.toFixed(0)}%`, cls: "down" };
+        if (Math.abs(pct) < 0.5) return { text: "持平", cls: "flat", ok: true };
+        const abs = Math.abs(pct);
+        if (abs > 9999) return { text: "超出 9999%", cls: pct > 0 ? "up" : "down", ok: true };
+        return { text: `${pct > 0 ? "+" : "-"}${abs.toFixed(0)}%`, cls: pct > 0 ? "up" : "down", ok: true };
       }
 
       function summary() {
         const now = new Date();
         const hourIdx = now.getHours();
+        // 当前这个小时还没走完，拿它和昨天的整小时比会天然偏低，所以对比统一只取已完整走完的整点时段
+        const doneHours = hourIdx;
+        const winLabel = doneHours > 0 ? `00–${String(doneHours - 1).padStart(2, "0")}时` : "";
+
         const buckets = today?.buckets || [];
         const vals = buckets.map((b) => Number(b.value) || 0);
         const todayCost = vals.reduce((a, b) => a + b, 0);
         const peak = vals.reduce((m, v, i) => (v > m.v ? { v, i } : m), { v: 0, i: -1 });
 
-        // 精确取昨天 00:00 ~ 当前小时（含）的真实累计费用
-        const yb = yestHours?.buckets || [];
-        const prevDayTotal = Number(yestHours?.total) || yb.reduce((a, b) => a + (Number(b.value) || 0), 0);
-        const hasPrevData = prevDayTotal > 0;
-        const prevSame = yb.reduce((acc, b, i) => (i <= hourIdx ? acc + (Number(b.value) || 0) : acc), 0);
-        const prevHourVals = yb.map((b) => Number(b.value) || 0);
+        const prevHourVals = (yestHours?.buckets || []).map((b) => Number(b.value) || 0);
+        const yestTotal = Number(yestHours?.total) || prevHourVals.reduce((a, b) => a + b, 0);
+        const lwVals = (lastWeekHours?.buckets || []).map((b) => Number(b.value) || 0);
+        // 近 7 日按小时求和后除以 7，得到「每天这个小时」的均值
+        const avg7PerHour = (last7Hours?.buckets || []).map((b) => (Number(b.value) || 0) / 7);
 
-        const delta = deltaText(todayCost, prevSame, hasPrevData);
+        const sumTo = (arr, n) => arr.reduce((acc, v, i) => (i < n ? acc + v : acc), 0);
+        const todayCmp = sumTo(vals, doneHours);
+        const prevCmp = sumTo(prevHourVals, doneHours);
+        const lwCmp = sumTo(lwVals, doneHours);
+        const avg7Cmp = sumTo(avg7PerHour, doneHours);
+
+        const elapsedH = hourIdx + now.getMinutes() / 60 + now.getSeconds() / 3600;
+        const forecast = elapsedH >= 1 && todayCost > 0 ? (todayCost / elapsedH) * 24 : null;
+
         const turns = overview?.totals?.turns ?? today?.total_turns ?? 0;
         const tokensFmt = overview?.totals?.fmt || today?.total_tokens_fmt || MimoPlugin.utils.formatTokens(overview?.totals?.tokens || 0);
         const unpricedOnly = turns > 0 && todayCost <= 0 && today && !today.priced;
-        const curHourCost = Number(vals[hourIdx]) || 0;
 
         return {
-          buckets, vals, prevHourVals, hasPrevData, todayCost, peak, hourIdx, delta, prevSame,
-          turns, tokensFmt, unpricedOnly, curHourCost, hasData: !!today,
+          buckets, vals, prevHourVals, hasPrevData: yestTotal > 0, todayCost, peak, hourIdx, doneHours, winLabel,
+          dod: deltaText(todayCmp, prevCmp),
+          wow: deltaText(todayCmp, lwCmp),
+          vs7: deltaText(todayCmp, avg7Cmp),
+          todayCmp, prevCmp, lwCmp, avg7Cmp, yestTotal,
+          progress: yestTotal > 0 ? Math.round((todayCost / yestTotal) * 100) : null,
+          forecast, lastWeekDate: dateStr(-7),
+          turns, tokensFmt, unpricedOnly, hasData: !!today,
         };
       }
 
@@ -238,12 +257,13 @@
           : s.unpricedOnly
             ? `<span class="pill-val muted" title="今日有 ${s.turns} 轮消耗但模型未配价">未配价</span>`
             : `<span class="pill-val">${esc(fmtMoney(s.todayCost))}</span>`;
+        const dodText = s.dod.ok ? `较昨 ${s.dod.text}` : "无对比";
         root.innerHTML = `
-          <div class="pill" title="点击展开今日成本明细">
+          <div class="pill" title="${esc(`点击展开今日成本明细${s.dod.ok ? ` · ${s.winLabel}较昨日同期 ${s.dod.text}` : ""}`)}">
             <span class="pill-dot ${s.todayCost > 0 ? "pulse" : ""}"></span>
             <span class="pill-label">今日</span>
             ${valHtml}
-            <span class="pill-delta ${s.delta.cls}">${esc(s.delta.text)}</span>
+            <span class="pill-delta ${s.dod.cls}">${esc(dodText)}</span>
             <button type="button" class="pill-btn" id="btn-exp">展开 ↗</button>
           </div>`;
         document.getElementById("btn-exp")?.addEventListener("click", (e) => {
@@ -280,14 +300,27 @@
             ? `<div class="empty-banner">今日有 ${s.turns} 轮消耗，模型未配价（可在设置中填写单价）</div>`
             : "";
 
-        const deltaCls = s.delta.cls === "up" ? "up" : s.delta.cls === "down" ? "down" : "";
         const closeLbl = inPip ? "收回" : "收起";
-        const peakText = s.peak.i >= 0
-          ? `${String(s.peak.i).padStart(2, "0")}时 · ${fmtMoney(s.peak.v)}`
-          : "—";
         const totalHtml = s.unpricedOnly
           ? `<span class="win-total muted">未配价 · ${esc(s.tokensFmt)}</span>`
           : `<span class="win-total">${s.hasData ? esc(fmtMoney(s.todayCost)) : "…"}</span>`;
+
+        // 对比格：label + 主值（涨跌色）+ 一行小字说清基线口径，避免出现「昨 -40%」这种看不出方向的写法
+        const tile = (label, value, cls, sub, title) => `
+          <div class="stat" title="${esc(title || sub || label)}">
+            <span class="stat-l">${esc(label)}</span>
+            <span class="stat-v ${cls || ""}">${esc(value)}</span>
+            <span class="stat-sub">${esc(sub || "")}</span>
+          </div>`;
+        const windowText = s.doneHours > 0 ? s.winLabel : "刚换小时";
+        const cmp = (delta, label, baseText, title) =>
+          tile(
+            label,
+            delta.ok ? delta.text : "—",
+            delta.ok ? delta.cls : "flat",
+            delta.ok ? `${windowText} · ${baseText}` : `${windowText} · 基线无数据`,
+            title
+          );
 
         root.innerHTML = `
           <div class="win">
@@ -316,32 +349,41 @@
               <div class="chart-tip" id="chart-tip" hidden></div>
             </div>
             <div class="stats">
-              <div class="stat" title="昨天 00:00–${String(s.hourIdx).padStart(2, "0")}:59 真实累计费用">
-                <span class="stat-l">昨天同期<span class="stat-sub"> · 0–${String(s.hourIdx).padStart(2, "0")}时</span></span>
-                <span class="stat-v">${s.hasPrevData ? esc(fmtMoney(s.prevSame)) : "—"}</span>
-              </div>
-              <div class="stat">
-                <span class="stat-l">较昨天同期</span>
-                <span class="stat-v ${deltaCls}">${esc(s.delta.text)}</span>
-              </div>
-              <div class="stat">
-                <span class="stat-l">峰值小时</span>
-                <span class="stat-v">${esc(peakText)}</span>
-              </div>
+              ${cmp(
+                s.dod,
+                "较昨日同期",
+                `昨 ${fmtMoney(s.prevCmp)}`,
+                "今天与昨天同一时段（只取已走完的整点）的累计费用对比：正数=今天花得更多，负数=今天更省"
+              )}
+              ${cmp(
+                s.wow,
+                "较上周同日",
+                `${s.lastWeekDate.slice(5)} ${fmtMoney(s.lwCmp)}`,
+                "与上周同一天、同一时段对比，可排除工作日/周末的差异"
+              )}
+              ${cmp(
+                s.vs7,
+                "较近 7 日同时段",
+                `7 日均 ${fmtMoney(s.avg7Cmp)}`,
+                "与前 7 天同一时段的日均值对比，比单日基线更稳"
+              )}
             </div>
             <div class="stats">
-              <div class="stat">
-                <span class="stat-l">今日请求</span>
-                <span class="stat-v">${Number(s.turns || 0).toLocaleString("zh-CN")} <span class="stat-sub">轮</span></span>
-              </div>
-              <div class="stat">
-                <span class="stat-l">今日消耗</span>
-                <span class="stat-v">${esc(s.tokensFmt)}</span>
-              </div>
-              <div class="stat">
-                <span class="stat-l">当前小时（${String(s.hourIdx).padStart(2, "0")}时）</span>
-                <span class="stat-v">${esc(fmtMoney(s.curHourCost))}</span>
-              </div>
+              ${tile("昨天同期", s.hasPrevData ? fmtMoney(s.prevCmp) : "—", "", s.winLabel || "刚换小时", "昨天同一时段的真实累计费用")}
+              ${tile(
+                "昨天全天",
+                s.hasPrevData ? fmtMoney(s.yestTotal) : "—",
+                "",
+                s.progress != null ? `今日已完成 ${s.progress}%` : "无昨日数据",
+                "昨天 24 小时合计；小字是今天相对昨天的进度"
+              )}
+              ${tile(
+                "预计今日",
+                s.forecast != null ? fmtMoney(s.forecast) : "—",
+                "",
+                s.forecast != null ? "按当前速率外推" : "满 1 小时后估算",
+                "按今天以来的每小时平均花费线性外推到 24 小时，只看量级"
+              )}
             </div>
           </div>`;
 
@@ -393,20 +435,41 @@
       }
 
       let pendingRender = false;
-      document.addEventListener("mouseleave", () => {
-        if (pendingRender) {
-          pendingRender = false;
-          render();
+      let flushTimer = 0;
+
+      // 只有压在柱状图上才需要保持悬停连续（小时明细浮层），其它区域照常立刻重绘
+      const hoveringChart = () => {
+        for (const el of document.querySelectorAll(":hover")) {
+          if (el.closest && el.closest(".chart-wrap")) return true;
         }
-      });
+        return false;
+      };
+
+      function flushPending() {
+        clearTimeout(flushTimer);
+        flushTimer = 0;
+        if (!pendingRender) return;
+        pendingRender = false;
+        render(true);
+      }
+
+      document.addEventListener("mouseleave", flushPending);
+
+      // 加载态单独维护：render() 会按签名跳过重绘，只靠它收尾会把转圈/灰罩永久留在卡上
+      function paintLoading() {
+        document.getElementById("btn-ref")?.classList.toggle("spinning", loading);
+      }
 
       let lastSig = "";
       function render(force = false) {
         const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") +
-          JSON.stringify(today) + "|" + JSON.stringify(yestHours) + "|" + JSON.stringify(overview?.totals || null);
+          JSON.stringify(today) + "|" + JSON.stringify(yestHours) + "|" + JSON.stringify(lastWeekHours) + "|" +
+          JSON.stringify(last7Hours) + "|" + JSON.stringify(overview?.totals || null);
         if (!force && sig === lastSig) return;
-        if (!force && document.body.matches(":hover")) {
+        // 只有展开面板里的柱状图需要连续悬停，收起态的胶囊和其它区域照常实时刷新
+        if (!force && expanded && hoveringChart()) {
           pendingRender = true;
+          if (!flushTimer) flushTimer = setTimeout(flushPending, 1500);
           return;
         }
         lastSig = sig;
@@ -418,19 +481,22 @@
         if (loading) return;
         loading = true;
         loadError = false;
-        if (expanded) {
-          const refBtn = document.getElementById("btn-ref");
-          refBtn?.classList.add("spinning");
-        }
+        if (expanded) paintLoading();
         try {
-          const yd = yestDateStr();
-          const [h, yh, ov] = await Promise.all([
+          const yd = dateStr(-1);
+          const lwd = dateStr(-7);
+          const [h, yh, lwh, a7, ov] = await Promise.all([
             MimoPlugin.getTimeseries({ metric: "cost", group: "hour", days: 1, limit: 24, fill: true }),
             MimoPlugin.getTimeseries({ metric: "cost", group: "hour", start_date: yd, end_date: yd, limit: 24, fill: true }),
+            MimoPlugin.getTimeseries({ metric: "cost", group: "hour", start_date: lwd, end_date: lwd, limit: 24, fill: true }),
+            // 前 7 天窗口内按小时求和，前端再除以 7 得到「每天这个小时」的均值
+            MimoPlugin.getTimeseries({ metric: "cost", group: "hour", start_date: lwd, end_date: yd, limit: 24, fill: true }),
             MimoPlugin.getOverview({ range: "today" }),
           ]);
           if (h?.ok) today = h;
           if (yh?.ok) yestHours = yh;
+          if (lwh?.ok) lastWeekHours = lwh;
+          if (a7?.ok) last7Hours = a7;
           if (ov?.ok) overview = ov;
           if (!h?.ok && !ov?.ok) loadError = true;
         } catch (_) {
@@ -438,6 +504,7 @@
         } finally {
           loading = false;
           render(manual);
+          paintLoading();
         }
       }
 

@@ -518,15 +518,18 @@
     else renderPill(ts);
   }
 
+  // 加载态单独维护：render() 会按签名跳过重绘，只靠它收尾会把转圈/灰罩永久留在卡上
+  function paintLoading() {
+    document.getElementById("btn-ref")?.classList.toggle("spinning", loading);
+    document.getElementById("chart-area")?.classList.toggle("is-loading", loading && !!currentTs);
+  }
+
   async function loadData(manual = false) {
     if (loading) return;
     loading = true;
     if (expanded) {
-      const area = document.getElementById("chart-area");
-      const refBtn = document.getElementById("btn-ref");
-      if (currentTs) area?.classList.add("is-loading");
-      refBtn?.classList.add("spinning");
       if (!currentTs) renderWindow(null);
+      paintLoading();
     }
     try {
       const preset = GROUP_PRESETS[group] || GROUP_PRESETS.day;
@@ -546,6 +549,7 @@
     } finally {
       loading = false;
       render(currentTs, manual);
+      paintLoading();
     }
   }
 

@@ -2,7 +2,7 @@
   "name": "price-radar",
   "display_name": "模型价格雷达",
   "description": "对比各模型的实际综合性价比（含缓存命中后的每元产出）与生成速度，支持今天 / 近 7 天 / 近 30 天切换",
-  "version": "2.1.0",
+  "version": "2.4.0",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "🎯",

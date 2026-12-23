@@ -24,26 +24,6 @@
       position: absolute; inset: 0; width: 100%; height: 100%;
       transform: rotate(-90deg); pointer-events: none;
     }
-    .orb-dot {
-      position: relative; z-index: 1;
-      width: 5px; height: 5px; border-radius: 50%;
-      background: var(--blue); margin-bottom: 3px;
-      pointer-events: none;
-    }
-    .orb-dot.live {
-      background: var(--green);
-      box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--green) 24%, transparent);
-      animation: livePulse 2s ease-in-out infinite;
-    }
-    .orb-dot.recent {
-      background: var(--accent);
-      box-shadow: 0 0 0 2.5px var(--accent-soft);
-    }
-    .orb-dot.err { background: var(--red); }
-    @keyframes livePulse {
-      0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--green) 28%, transparent); }
-      50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 6%, transparent); }
-    }
     .orb-val {
       position: relative; z-index: 1;
       font-size: 17.5px; font-weight: 750; letter-spacing: -0.03em; line-height: 1;
@@ -211,34 +191,26 @@
         const activeCnt = Number(data?.active_count) || 0;
         const ageStr = fmtAge(effectiveAgeMs(data?.age_ms));
 
-        if (rawStatus === "live") {
-          return {
-            status: "live",
-            badgeText: "实时活跃",
-            heroLabel: activeCnt > 1 ? "多项目均速" : "实时速度",
-            heroTps: liveTps ?? todayTps,
-            heroSub: activeCnt > 1
-              ? `${activeCnt} 个项目均值 · ${ageStr}`
-              : (data?.projects?.[0] ? `${data.projects[0].project} · ${ageStr}` : `${data?.latest_model || "最近请求"} · ${ageStr}`),
-            ttft: liveTtft ?? todayTtft,
-            listTitle: activeCnt > 1 ? `当前活跃项目 · ${activeCnt} 个` : "当前活跃项目",
-            listHint: "近 5 分钟内",
-            useProjects: true,
-          };
-        }
+        // 窗口内一个可测速度样本都没有时，服务端会回退到今日中位，标题也要跟着说清口径
+        const basisToday = data?.tps_basis === "today";
 
-        if (rawStatus === "recent") {
+        if (rawStatus === "live" || rawStatus === "recent") {
+          const isRecent = rawStatus === "recent";
+          const label = isRecent ? "近期" : "当前";
+          const multi = activeCnt > 1 && !basisToday;
           return {
-            status: "recent",
-            badgeText: "近期活跃",
-            heroLabel: activeCnt > 1 ? "近期多项目均速" : "近期速度",
+            status: rawStatus,
+            badgeText: isRecent ? "近期活跃" : "实时活跃",
+            heroLabel: basisToday ? "今日中位速度" : multi ? "多项目均速" : isRecent ? "近期速度" : "实时速度",
             heroTps: liveTps ?? todayTps,
-            heroSub: activeCnt > 1
-              ? `${activeCnt} 个项目均值 · ${ageStr}`
-              : (data?.projects?.[0] ? `${data.projects[0].project} · ${ageStr}` : `${data?.latest_model || "最近请求"} · ${ageStr}`),
+            heroSub: basisToday
+              ? `今日中位 · ${data?.today?.speed_n || 0} 次采样`
+              : multi
+                ? `${activeCnt} 个项目均值 · ${ageStr}`
+                : (data?.projects?.[0] ? `${data.projects[0].project} · ${ageStr}` : `${data?.latest_model || "最近请求"} · ${ageStr}`),
             ttft: liveTtft ?? todayTtft,
-            listTitle: activeCnt > 1 ? `近期活跃项目 · ${activeCnt} 个` : "近期活跃项目",
-            listHint: "近 15 分钟内",
+            listTitle: multi ? `${label}活跃项目 · ${activeCnt} 个` : `${label}活跃项目`,
+            listHint: isRecent ? "近 15 分钟内" : "近 5 分钟内",
             useProjects: true,
           };
         }
@@ -278,7 +250,7 @@
               : "var(--blue)";
         const orbTitle = loadError
           ? "加载失败，点击展开重试"
-          : `点击展开 · ${v.badgeText}${v.heroTps != null ? ` · ${Number(v.heroTps).toFixed(1)} tok/s` : ""} · 缓存命中 ${hit}%`;
+          : `点击展开 · ${v.badgeText}${v.heroTps != null ? ` · ${Number(v.heroTps).toFixed(1)} tok/s` : ""} · 今日缓存命中 ${hit}%`;
 
         root.innerHTML = `
           <div class="orb" title="${esc(orbTitle)}">
@@ -287,7 +259,6 @@
               <circle cx="34" cy="34" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="2.6"
                 stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" />
             </svg>
-            <span class="orb-dot ${loadError ? "err" : v.status}"></span>
             <div class="orb-val">${esc(num)}</div>
             <div class="orb-unit">${loadError ? "重试" : "tok/s"}</div>
           </div>`;
@@ -353,9 +324,9 @@
                 <span class="m-sub" title="${esc(v.heroSub)}">${esc(v.heroSub)}</span>
               </div>
               <div class="metric">
-                <span class="m-lbl">首字 / 缓存命中</span>
+                <span class="m-lbl">首字 / 今日缓存命中</span>
                 <span class="m-val">${esc(MimoPlugin.utils.formatMs(v.ttft))}</span>
-                <span class="m-sub">缓存命中 ${hit}%</span>
+                <span class="m-sub">今日缓存命中 ${hit}%</span>
                 <div class="hit-track"><div class="hit-fill" style="width:${hit}%"></div></div>
               </div>
             </div>
@@ -377,19 +348,39 @@
         });
       }
 
+      // 加载态单独维护：render() 会按签名跳过重绘，只靠它收尾会把转圈永久留在卡上
+      function paintLoading() {
+        document.getElementById("btn-ref")?.classList.toggle("spinning", loading);
+      }
+
       let lastSig = "";
       let pendingRender = false;
-      document.addEventListener("mouseleave", () => {
-        if (pendingRender) {
-          pendingRender = false;
-          render();
+      let flushTimer = 0;
+
+      // 只有压在展开面板的项目列表上才需要保持悬停连续，收起态的小球必须每次刷新都立刻可见
+      const hoveringRows = () => {
+        for (const el of document.querySelectorAll(":hover")) {
+          if (el.closest && el.closest(".rows")) return true;
         }
-      });
+        return false;
+      };
+
+      function flushPending() {
+        clearTimeout(flushTimer);
+        flushTimer = 0;
+        if (!pendingRender) return;
+        pendingRender = false;
+        render(true);
+      }
+
+      document.addEventListener("mouseleave", flushPending);
+
       function render(force = false) {
         const sig = (expanded ? "1|" : "0|") + (inPip ? "p|" : "") + (loading ? "l|" : "") + (loadError ? "e|" : "") + JSON.stringify(data);
         if (!force && sig === lastSig) return;
-        if (!force && document.body.matches(":hover")) {
+        if (!force && expanded && hoveringRows()) {
           pendingRender = true;
+          if (!flushTimer) flushTimer = setTimeout(flushPending, 1500);
           return;
         }
         lastSig = sig;
@@ -401,9 +392,7 @@
         if (loading) return;
         loading = true;
         loadError = false;
-        if (expanded) {
-          document.getElementById("btn-ref")?.classList.add("spinning");
-        }
+        if (expanded) paintLoading();
         try {
           if (typeof MimoPlugin.getLiveSpeed === "function") {
             const d = await MimoPlugin.getLiveSpeed();
@@ -436,6 +425,7 @@
         } finally {
           loading = false;
           render(manual);
+          paintLoading();
         }
       }
 

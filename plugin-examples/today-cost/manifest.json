@@ -1,8 +1,8 @@
 {
   "name": "today-cost",
   "display_name": "今日成本",
-  "description": "今天花了多少钱：按小时柱状分布（峰值/当前小时区分）、与昨天同小时精确对比、悬停查看每时消耗与请求明细",
-  "version": "2.1.0",
+  "description": "今天花了多少钱：24 小时柱状图（当前小时 / 峰值高亮）+ 与昨天同期、上周同日、近 7 日同时段的环比，末尾给出昨日全天进度与今日预估",
+  "version": "2.3.1",
   "author": "MiMo Token Statistics",
   "license": "MIT",
   "icon": "📅",
@@ -14,7 +14,7 @@
   },
   "expanded_size": {
     "width": 348,
-    "height": 270
+    "height": 304
   },
   "expand_on_click": true,
   "default_position": {
