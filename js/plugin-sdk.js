@@ -335,6 +335,9 @@
     getQuota() {
       return rpc("getQuota", {});
     },
+    getModelRank(opts = {}) {
+      return rpc("getModelRank", opts);
+    },
     getLiveSpeed() {
       return rpc("getLiveSpeed", {});
     },

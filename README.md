@@ -119,7 +119,7 @@ MimoPlugin.on("data:update", ({ range, overview }) => render());
 | 分类 | 接口 |
 |---|---|
 | 事件 | `ready` / `data:update` / `theme:change` / `expand` / `drag` |
-| 数据 | `getOverview` `getTimeseries` `getPrices` `getSession` `getQuota` `getLiveSpeed` `refresh` |
+| 数据 | `getOverview` `getTimeseries` `getPrices` `getSession` `getQuota` `getLiveSpeed` `getModelRank` `refresh` |
 | 存储 | `storage.get` `set` `delete` `clear` `all`（重装升级不丢） |
 | 界面 | `ui.autoResize` `resize` `expand` `collapse` `toggle` `notify` `setBadge` |
 | 工具 | `utils.formatTokens` `formatMoney` `formatTps` `formatMs` `getTheme` `isDark` `getContext` |
@@ -140,6 +140,7 @@ MimoPlugin.on("data:update", ({ range, overview }) => render());
 | POST | `/api/plugins/import` | 导入插件 ZIP |
 | GET | `/api/plugin/timeseries` | 时间序列：日 / 周 / 月 / 小时 × 费用 / Token / 速度 |
 | GET | `/api/plugin/live-speed` | 实时生成速度摘要 |
+| GET | `/api/plugin/model-rank` | 模型榜单瘦接口：只回 `by_model` + `money`（约 1 KB，切区间用） |
 
 ## 环境要求
 

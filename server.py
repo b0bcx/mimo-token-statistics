@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -3828,6 +3828,38 @@ def plugin_timeseries(qs: Dict[str, str]) -> Dict[str, Any]:
     return result
 
 
+def plugin_model_rank(qs: Dict[str, str]) -> Dict[str, Any]:
+    """模型价格雷达专用：复用 aggregate 的缓存，只投影榜单需要的字段。
+
+    整份 overview 有 230–450 KB（含会话表、热力图、按小时分布），
+    而雷达只读 by_model + money，切一次区间却要把整包搬进沙箱 iframe，
+    所以这里单独给一条几 KB 的瘦接口。
+    """
+    rk = (qs.get("range") or "7").strip()
+    agg = aggregate(rk)
+    rows = [
+        {
+            "model": m.get("model"),
+            "cost": m.get("cost", 0),
+            "cost_fmt": m.get("cost_fmt", ""),
+            "tokens": m.get("tokens", 0),
+            "turns": m.get("turns", 0),
+            "tps": m.get("tps"),
+            "ttft_ms": m.get("ttft_ms"),
+            "cache_hit": m.get("cache_hit", 0),
+        }
+        for m in (agg.get("by_model") or [])
+    ]
+    return {
+        "ok": True,
+        "range": agg.get("range") or rk,
+        "range_label": agg.get("range_label"),
+        "money": agg.get("money"),
+        "by_model": rows,
+        "generated_at": agg.get("generated_at"),
+    }
+
+
 def plugin_live_speed() -> Dict[str, Any]:
     """实时 / 近期解码速度摘要（按最近活跃请求统计，多项目并发时取各活跃项目均值，并附带今日基线）。"""
     global _LIVE_ITEMS_AT
@@ -4587,6 +4619,15 @@ class Handler(BaseHTTPRequestHandler):
                 rk = qs.get("range", "7")
                 try:
                     self._json(aggregate(rk))
+                except FileNotFoundError as e:
+                    self._json({"ok": False, "error": str(e)}, 503)
+                except Exception as e:
+                    self._json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if path == "/api/plugin/model-rank":
+                try:
+                    self._json(plugin_model_rank(qs))
                 except FileNotFoundError as e:
                     self._json({"ok": False, "error": str(e)}, 503)
                 except Exception as e:

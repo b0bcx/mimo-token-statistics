@@ -36,6 +36,7 @@
     getPrices: "prices:read",
     getSession: "session:read",
     getQuota: "quota:read",
+    getModelRank: "stats:read",
     refresh: "stats:read",
     "storage.get": "storage:read",
     "storage.all": "storage:read",
@@ -679,6 +680,12 @@
       }
       if (method === "getPrices") {
         const data = await fetchCachedJSON("/api/prices", 10000);
+        reply(true, data);
+        return;
+      }
+      if (method === "getModelRank") {
+        const range = encodeURIComponent(params.range || getAppContext().range || "7");
+        const data = await fetchCachedJSON(`/api/plugin/model-rank?range=${range}`, 4000);
         reply(true, data);
         return;
       }
