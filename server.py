@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -717,6 +717,9 @@ _FULL_LAST_ID = ""  # 已加载消息里最大的 id（增量水位，id 基本�
 _FULL_MSG_COUNT = 0  # 上次加载时 message 表总行数，用来发现历史删除
 _FULL_TAIL_N = 60  # 每次刷新重读最新 N 条，兜住流式消息的原地更新
 _FULL_LOAD_LOCK = threading.Lock()
+# 实时速度卡要好秒级新鲜，但 _FULL_ITEMS_TTL 是 180s：这里单独节流做增量补新消息
+_LIVE_ITEMS_AT = 0.0
+_LIVE_ITEMS_MIN_GAP = 5.0
 _CACHE_SIG: Optional[Tuple[int, str, Any]] = None  # 缓存里存的状态；一致就不用重写
 
 CACHE_DIR = FRONTEND_ROOT / ".cache"
@@ -3827,7 +3830,17 @@ def plugin_timeseries(qs: Dict[str, str]) -> Dict[str, Any]:
 
 def plugin_live_speed() -> Dict[str, Any]:
     """实时 / 近期解码速度摘要（按最近活跃请求统计，多项目并发时取各活跃项目均值，并附带今日基线）。"""
+    global _LIVE_ITEMS_AT
     load_prices()
+    # 增量补新消息（走 id 索引 + 最新 60 条，成本很低），最多 5 秒一次，
+    # 否则这份「实时」数据会被 180 秒的整库缓存拖成三分钟前
+    now_s = time.time()
+    if now_s - _LIVE_ITEMS_AT >= _LIVE_ITEMS_MIN_GAP:
+        _LIVE_ITEMS_AT = now_s
+        try:
+            refresh_items_now()
+        except sqlite3.Error:
+            pass
     items = load_full_items()
     now_ms = int(time.time() * 1000)
     today_start = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
@@ -3900,6 +3913,8 @@ def plugin_live_speed() -> Dict[str, Any]:
             "live_tps": round(live_tps, 1) if live_tps is not None else None,
             "live_ttft_ms": round(med_ttft) if med_ttft is not None else None,
             "status": status,  # "live" | "recent" | "idle"
+            # 窗口内没有可测速度样本时回退到今日中位，前端据此改标题口径
+            "tps_basis": "window" if proj_medians else "today",
             "active_count": len(projects_out),
             "sample_n": len(all_tps),
             "age_ms": max(0, now_ms - window_items[0]["time"]) if window_items else (max(0, now_ms - latest_req["time"]) if latest_req else None),
@@ -3922,6 +3937,7 @@ def plugin_live_speed() -> Dict[str, Any]:
             "live_tps": round(today_med_tps, 1) if today_med_tps is not None else (round(latest_req["tps"], 1) if latest_req else None),
             "live_ttft_ms": round(today_med_ttft) if today_med_ttft is not None else (latest_req["ttft_ms"] if latest_req else None),
             "status": "idle",
+            "tps_basis": "today",
             "active_count": 0,
             "sample_n": 0,
             "age_ms": max(0, now_ms - latest_req["time"]) if latest_req else None,
