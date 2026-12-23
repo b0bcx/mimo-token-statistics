@@ -65,6 +65,10 @@
     <td><img src="./assets/screenshots/speed-orb-panel.jpeg" alt="实时速度球展开面板"><br><sub>实时速度球 · 展开面板</sub></td>
     <td><img src="./assets/screenshots/radar-panel-value.jpeg" alt="模型价格雷达：每元产出榜"><br><sub>模型价格雷达 · 每元产出</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="./assets/screenshots/speed-orb-collapsed.jpeg" width="130" alt="缩小态：悬浮球"><br><sub>缩小态 · 悬浮球</sub></td>
+    <td align="center"><img src="./assets/screenshots/today-cost-pill.jpeg" width="100%" alt="缩小态：胶囊"><br><sub>缩小态 · 胶囊</sub></td>
+  </tr>
 </table>
 
 ### 弹出到桌面：像浏览器的画中画
