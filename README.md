@@ -49,29 +49,29 @@
 
 | 插件 | 形态 | 盯的是什么 |
 |---|---|---|
-| **今日成本** | 胶囊 → 面板 | 今天花了多少：24 小时柱状图，配上与昨天同期、上周同日、近 7 日同时段的三个环比；顺手给出昨日全天进度与今日预估 |
-| **多模型费用曲线** | 胶囊 → 面板 | 费用与 Token 两条曲线，按日 / 周 / 月 / 小时切换，多模型同屏对比、点图例筛选、鼠标读数 |
 | **实时速度球** | 悬浮球 → 面板 | 此刻的生成速度（tok/s），没请求时回落到今日中位；面板里是首字延迟、缓存命中与各项目的速度排行 |
 | **模型价格雷达** | 胶囊 → 面板 | 两条榜单：每一块钱能换多少 token、谁生成得最快；支持今天 / 7 天 / 30 天 |
+| **多模型费用曲线** | 胶囊 → 面板 | 费用与 Token 两条曲线，按日 / 周 / 月 / 小时切换，多模型同屏对比、点图例筛选、鼠标读数 |
+| **今日成本** | 胶囊 → 面板 | 今天花了多少：24 小时柱状图，配上与昨天同期、上周同日、近 7 日同时段的三个环比；顺手给出昨日全天进度与今日预估 |
 
 四张卡片都能拖到任意位置、缩成一枚小球或胶囊，也能弹出成桌面小窗。数据跟着看板自动刷新。
 
 <table>
   <tr>
+    <td width="40%" align="center"><img src="./assets/screenshots/speed-orb-collapsed.jpeg" width="150" alt="实时速度球：缩小态"><br><sub>实时速度球 · 缩小态</sub></td>
+    <td width="60%"><img src="./assets/screenshots/speed-orb-panel.jpeg" width="100%" alt="实时速度球展开面板"><br><sub>实时速度球 · 展开</sub></td>
+  </tr>
+  <tr>
+    <td width="40%" align="center"><img src="./assets/screenshots/radar-pill-value.jpeg" width="100%" alt="模型价格雷达：缩小态"><br><sub>模型价格雷达 · 缩小态</sub></td>
+    <td width="60%"><img src="./assets/screenshots/radar-panel-value.jpeg" width="100%" alt="模型价格雷达：每元产出榜"><br><sub>模型价格雷达 · 展开</sub></td>
+  </tr>
+  <tr>
+    <td width="40%" align="center"><img src="./assets/screenshots/trend-pill.jpeg" width="100%" alt="多模型费用曲线：缩小态"><br><sub>多模型费用曲线 · 缩小态</sub></td>
+    <td width="60%"><img src="./assets/screenshots/trend-panel.jpeg" width="100%" alt="多模型费用曲线：按小时的多模型对比"><br><sub>多模型费用曲线 · 展开</sub></td>
+  </tr>
+  <tr>
     <td width="40%" align="center"><img src="./assets/screenshots/today-cost-pill.jpeg" width="100%" alt="今日成本：缩小态"><br><sub>今日成本 · 缩小态</sub></td>
     <td width="60%"><img src="./assets/screenshots/today-cost-panel.jpeg" width="100%" alt="今日成本：24 小时柱状图与三个环比"><br><sub>今日成本 · 展开</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="./assets/screenshots/trend-pill.jpeg" width="100%" alt="多模型费用曲线：缩小态"><br><sub>多模型费用曲线 · 缩小态</sub></td>
-    <td><img src="./assets/screenshots/trend-panel.jpeg" width="100%" alt="多模型费用曲线：按小时的多模型对比"><br><sub>多模型费用曲线 · 展开</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="./assets/screenshots/speed-orb-collapsed.jpeg" width="150" alt="实时速度球：缩小态"><br><sub>实时速度球 · 缩小态</sub></td>
-    <td><img src="./assets/screenshots/speed-orb-panel.jpeg" width="100%" alt="实时速度球展开面板"><br><sub>实时速度球 · 展开</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="./assets/screenshots/radar-pill-value.jpeg" width="100%" alt="模型价格雷达：缩小态"><br><sub>模型价格雷达 · 缩小态</sub></td>
-    <td><img src="./assets/screenshots/radar-panel-value.jpeg" width="100%" alt="模型价格雷达：每元产出榜"><br><sub>模型价格雷达 · 展开</sub></td>
   </tr>
 </table>
 
