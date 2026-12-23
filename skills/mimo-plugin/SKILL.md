@@ -1,24 +1,24 @@
 ---
 name: mimo-token-plugin
-description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打包悬浮插件（悬浮胶囊 / 悬浮球 / 悬浮窗）。当用户要求制作 MiMo Token 统计悬浮插件、多模型费用曲线、速度监控球、预算卡片或其他悬浮小组件，并需要导出为可导入的 .zip 包时，必须使用本技能。
+description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打包插件（胶囊 / 悬浮球 / 面板）。当用户要求制作 MiMo Token 统计插件、多模型费用曲线、速度监控球或其他小组件，并需要导出为可导入的 .zip 包时，必须使用本技能。
 ---
 
-# MiMo Token Statistics 悬浮插件开发规范（SKILL）
+# MiMo Token Statistics 插件开发规范（SKILL）
 
-本规范用于指导 AI 助手和开发者，直接产出可被 **MiMo Token Statistics** 无缝导入运行的悬浮插件 `.zip` 压缩包。插件包结构保持极简：**一个 `manifest.json` 配置 + `index.html` 入口页面（及可选本地 CSS/JS/图片）**，不需要多余的文档文件。用户导入 `.zip` 后，插件会以**悬浮胶囊（capsule）**、**悬浮球（orb）** 或**悬浮窗（window）**悬浮在看板之上，自动适配深浅主题与实时刷新。
+本规范用于指导 AI 助手和开发者，直接产出可被 **MiMo Token Statistics** 无缝导入运行的插件 `.zip` 包。插件包结构保持极简：**一个 `manifest.json` 配置 + `index.html` 入口页面（及可选本地 CSS/JS/图片）**，不需要多余的文档文件。用户导入 `.zip` 后，插件会以**胶囊（capsule）**、**悬浮球（orb）** 或**面板（window）** 常驻在看板之上，自动适配深浅主题与实时刷新。
 
 ---
 
 ## 1. 标准工作流
 
-当用户提出插件需求（例如「做一个多模型按周/按月的费用消费曲线悬浮插件」）时，请按以下 5 步产出完整可用的 `.zip`：
+当用户提出插件需求（例如「做一个多模型按周/按月的费用消费曲线插件」）时，请按以下 5 步产出完整可用的 `.zip`：
 
 1. **确认插件规格**
    - 确定唯一 `name`（小写字母、数字、短横线，如 `cost-trend-curve`）
-   - 选择默认悬浮形态：
-     - `capsule`（悬浮胶囊）：适合文字标签、费用摘要、迷你曲线胶囊（支持点击展开为悬浮窗）
+   - 选择默认形态：
+     - `capsule`（胶囊）：适合文字标签、费用摘要、迷你曲线（支持点击展开为面板）
      - `orb`（悬浮球）：适合环形进度球、速度表盘、快捷指标球（直接拖动，点一下展开，再点收起）
-     - `window`（悬浮窗）：适合多曲线对比图、预算面板、信息卡片
+     - `window`（面板）：适合多曲线对比图、费用面板、信息卡片
    - 声明所需最小权限（`permissions`）
 2. **建立极简插件目录**
    ```text
@@ -44,7 +44,7 @@ description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打�
 {
   "name": "cost-trend-curve",
   "display_name": "多模型费用曲线",
-  "description": "多模型费用趋势悬浮插件，支持按日/周/月切换与多模型曲线对比",
+  "description": "多模型费用趋势插件，支持按日/周/月切换与多模型曲线对比",
   "version": "1.0.0",
   "author": "YourName",
   "license": "MIT",
@@ -86,10 +86,10 @@ description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打�
 | `author` | 否 | string | 作者名 |
 | `license` | 否 | string | 开源协议 |
 | `icon` | 否 | string | 短图标（推荐单字符或简洁 Emoji，如 `📈`、`⚡`、`💰`） |
-| `mode` | 否 | `capsule` \| `orb` \| `window` | 默认悬浮形态，缺省 `capsule` |
+| `mode` | 否 | `capsule` \| `orb` \| `window` | 默认形态，缺省 `capsule` |
 | `entry` | 否 | string | 入口 HTML 相对路径，缺省 `index.html` |
-| `size` | 否 | `{ width, height }` | 收起/默认尺寸。胶囊推荐 `{ "width": "auto", "height": "auto" }`；悬浮球推荐 `64–68` 正方形；悬浮窗默认 `320×200` |
-| `expanded_size` | 否 | `{ width, height }` | 可选。配置后插件支持在胶囊/悬浮球与完整悬浮窗之间平滑展开切换（推荐 `340–520` × `180–340`） |
+| `size` | 否 | `{ width, height }` | 收起/默认尺寸。胶囊推荐 `{ "width": "auto", "height": "auto" }`；悬浮球推荐 `64–68` 正方形；面板默认 `320×200` |
+| `expanded_size` | 否 | `{ width, height }` | 可选。配置后插件支持在胶囊/悬浮球与完整面板之间平滑展开切换（推荐 `340–520` × `180–340`） |
 | `collapsed_size` | 否 | `{ width, height }` | 可选。窗口模式收起后的尺寸（如预算卡片收成 `68×68` 小圆环） |
 | `expand_on_click` | 否 | boolean | 设为 `true` 时（推荐悬浮球使用），点一下直接展开、再点一下直接收起 |
 | `collapse_anchor` | 否 | `restore` \| `pointer` \| `corner` | 收起后落点：`restore`（默认，回到展开前的位置）、`pointer`（中心停在鼠标处）、`corner`（右下角与展开面板重合） |
@@ -111,19 +111,19 @@ description: 为 MiMo Token Statistics 桌面统计看板开发、校验并打�
 
 ---
 
-## 3. 三种悬浮形态设计指南
+## 3. 三种形态设计指南
 
 宿主会为不同 `mode` 自动套用精致的毛玻璃容器、圆角与柔和阴影，**插件自身 `<body>` 背景必须保持透明（`background: transparent`）**，不要画多余粗边框遮挡宿主圆角！
 
-1. **`capsule`（悬浮胶囊）**
+1. **`capsule`（胶囊）**
    - 推荐 `size: { width: "auto", height: "auto" }`，内部主容器加 `width: max-content` 防止异步加载数字时被裁切
    - 横向紧凑布局，建议高度 `36px–40px`，数字开启 `font-variant-numeric: tabular-nums`
    - 配置 `expanded_size` 后，点击胶囊内的展开按钮调用 `MimoPlugin.ui.toggle()` 平滑展开/收起
 2. **`orb`（悬浮球）**
    - 推荐 `size: { width: 66, height: 66 }` + `expand_on_click: true`
-   - 无需自己实现拖动：鼠标移到组件上时宿主会浮出一条控制条，按住左侧圆点手柄即可拖动；轻点展开为悬浮窗，再点收起回到原位
+   - 无需自己实现拖动：鼠标移到组件上时宿主会浮出一条控制条，按住左侧圆点手柄即可拖动；轻点展开为面板，再点收起回到原位
    - 建议首帧立即渲染静态 SVG 环骨架，避免加载瞬间闪烁
-3. **`window`（悬浮窗）**
+3. **`window`（面板）**
    - 推荐 `size: { width: 288–420, height: 180–280 }`
    - 保证主体简洁克制、无多余滚动条；拖动交给宿主控制条，不要自己实现整卡拖动
 

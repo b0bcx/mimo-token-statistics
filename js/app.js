@@ -2730,7 +2730,7 @@
     }
   }
 
-  // ── plugin hub (Settings → 悬浮插件) ──────────────────────
+  // ── plugin hub (Settings → 插件平台) ──────────────────────
   const pluginState = {
     installed: [],
     examples: [],
@@ -2767,7 +2767,7 @@
     if (!box) return;
 
     if (!pluginState.installed.length) {
-      box.innerHTML = `<div class="plug-empty">还没有安装悬浮插件。拖入一个 <code>.zip</code> 插件包，或点击下方示例插件「一键安装」体验。</div>`;
+      box.innerHTML = `<div class="plug-empty">还没有安装插件。拖入一个 <code>.zip</code> 插件包，或点击下方内置插件「一键安装」体验。</div>`;
       return;
     }
 
@@ -2893,7 +2893,7 @@
       }
       if (!res.ok || !data.ok) throw new Error(data.message || data.error || "导入失败");
       const p = data.plugin;
-      setPluginMsg(`${data.created ? "导入成功" : "升级成功"}：「${p.display_name}」已适配并悬浮显示`, "ok");
+      setPluginMsg(`${data.created ? "导入成功" : "升级成功"}：「${p.display_name}」已适配并显示在看板上`, "ok");
       window.MimoPluginHost?.toast(`插件「${p.display_name}」已就绪`, "success");
       await loadPluginsHub(true);
     } catch (err) {
@@ -3200,7 +3200,7 @@
       try {
         const doc = await fetchOfficialSkill();
         const prefix =
-          "请参考以下 MiMo Token Statistics 悬浮插件开发规范（SKILL.md），帮我设计并生成一个可直接导入的 .zip 悬浮插件压缩包。如果你的环境可以创建文件，请按规范生成目录并打包 zip；否则给出完整目录结构与所有文件内容：\n\n";
+          "请参考以下 MiMo Token Statistics 插件开发规范（SKILL.md），帮我设计并生成一个可直接导入的 .zip 插件包。如果你的环境可以创建文件，请按规范生成目录并打包 zip；否则给出完整目录结构与所有文件内容：\n\n";
         const fullText = prefix + doc.content;
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(fullText);
