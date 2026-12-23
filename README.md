@@ -56,6 +56,17 @@
 
 四张卡片都能拖到任意位置、缩成一枚小球或胶囊，也能弹出成桌面小窗。数据跟着看板自动刷新。
 
+<table>
+  <tr>
+    <td width="50%"><img src="./assets/plugins/today-cost-panel.jpeg" alt="今日成本：24 小时柱状图与三个环比"><br><sub>今日成本 · 环比与今日预估</sub></td>
+    <td width="50%"><img src="./assets/plugins/trend-panel.jpeg" alt="多模型费用曲线：按小时的多模型对比"><br><sub>多模型费用曲线 · 按小时对比</sub></td>
+  </tr>
+  <tr>
+    <td><img src="./assets/plugins/speed-orb-panel.jpeg" alt="实时速度球展开面板"><br><sub>实时速度球 · 展开面板</sub></td>
+    <td><img src="./assets/plugins/radar-panel-value.jpeg" alt="模型价格雷达：每元产出榜"><br><sub>模型价格雷达 · 每元产出</sub></td>
+  </tr>
+</table>
+
 ### 弹出到桌面：像浏览器的画中画
 
 任意插件都能一键弹成一个**独立小窗**，浮在其他软件之上——写代码时把速度球摆在角落，开会时把今日成本钉在侧边。多个插件可以挤进同一个置顶窗，顶部标签切换，数据继续实时走；关掉小窗，卡片自动回到看板上原来待的位置。
