@@ -826,6 +826,23 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   color: var(--text-3);
 }
 
+/* 副标题 + 一句操作提示同排；窄屏自动折到第二行。
+   提示不能塞进 .panel-sub，那里会被 JS 用 textContent 整段覆盖。 */
+.panel-meta-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.panel-meta-row .panel-sub {
+  margin-top: 3px;
+}
+.panel-hint {
+  font-size: 11px;
+  color: var(--text-3);
+  opacity: 0.85;
+}
+
 .legend {
   display: flex;
   gap: 12px;
