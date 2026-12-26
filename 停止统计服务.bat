@@ -2,6 +2,8 @@
 chcp 65001 >nul
 title Stop MiMo Token Statistics
 set PORT=8765
+rem Optional first argument: the port to stop (default 8765).
+if not "%~1"=="" set PORT=%~1
 
 echo Stopping MiMo Token Statistics on port %PORT% ...
 

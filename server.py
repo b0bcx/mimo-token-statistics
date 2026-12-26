@@ -5041,6 +5041,12 @@ def main() -> None:
         help=f"访问密码（默认 {DEFAULT_PASSWORD}，可用环境变量 MIMO_STATS_PASSWORD）",
     )
     parser.add_argument("--no-auth", action="store_true", help="关闭访问密码（仅建议本机使用）")
+    parser.add_argument(
+        "--log-file",
+        type=str,
+        default=None,
+        help="把启动信息和错误写入该文件（无窗口运行时用，追加写）",
+    )
     args = parser.parse_args()
 
     global MIMO_DB_PATH, AUTH_ENABLED, AUTH_PASSWORD
@@ -5050,6 +5056,18 @@ def main() -> None:
     AUTH_ENABLED = not args.no_auth
     AUTH_PASSWORD = str(args.password or DEFAULT_PASSWORD)
     _ensure_plugin_dirs()
+
+    # 无窗口运行时 stdout 根本不存在，启动横幅和报错都无处可去，所以给它一个文件
+    if args.log_file:
+        try:
+            log_path = Path(args.log_file).expanduser()
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_fp = open(log_path, "a", encoding="utf-8", buffering=1)
+            sys.stdout = log_fp
+            sys.stderr = log_fp
+            print(f"\n=== {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} 启动 ===")
+        except Exception:
+            pass
 
     print("=" * 56)
     print("  Xiaomi MiMo Token Statistics")
