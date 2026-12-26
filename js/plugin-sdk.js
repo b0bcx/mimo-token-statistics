@@ -207,7 +207,8 @@
           ? { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 }
           : { x: ev.clientX, y: ev.clientY };
         if (isInteractiveTarget(ev.target)) return;
-        clickEligible = !!context?.expandOnClick;
+        // 收起态轻点胶囊/小球支持点击展开；展开为面板后点击面板内部不再触发收起，统一由顶部「收起」按钮处理
+        clickEligible = !!context?.expandOnClick && !context?.expanded;
         pressMoved = false;
         pressX = ev.clientX;
         pressY = ev.clientY;

@@ -1,0 +1,33 @@
+{
+  "name": "model-speed-analysis",
+  "display_name": "模型速度分析",
+  "description": "按模型查看今天 / 近3天 / 近7天 / 近30天的生成速度与首字延迟趋势曲线，并列出每日/各时段速度明细与上一周期环比",
+  "version": "1.0.0",
+  "author": "MiMo Token Statistics",
+  "license": "MIT",
+  "icon": "⚡",
+  "mode": "capsule",
+  "entry": "index.html",
+  "size": {
+    "width": "auto",
+    "height": "auto"
+  },
+  "expanded_size": {
+    "width": 476,
+    "height": 496
+  },
+  "expand_on_click": true,
+  "collapse_anchor": "restore",
+  "default_position": {
+    "anchor": "bottom-right",
+    "offsetX": 18,
+    "offsetY": 20
+  },
+  "refresh_interval": 20,
+  "permissions": [
+    "stats:read",
+    "timeseries:read",
+    "storage:read",
+    "storage:write"
+  ]
+}

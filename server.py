@@ -60,7 +60,7 @@ COOKIE_CANDIDATES = [
 FRONTEND_ROOT = Path(__file__).resolve().parent
 DEFAULT_PORT = 8765
 DEFAULT_PASSWORD = "root"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 AUTH_COOKIE = "mimo_stats_auth"
 AUTH_ENABLED = True
 AUTH_PASSWORD = DEFAULT_PASSWORD
@@ -2532,6 +2532,14 @@ MAX_STORAGE_VALUE_BYTES = 64 * 1024
 PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-_]{1,63}$")
 PLUGIN_MODES = ("capsule", "orb", "window")
 PLUGIN_ANCHORS = ("bottom-right", "bottom-left", "top-right", "top-left", "kpi-right")
+# 内置插件展示与默认挂载顺序：模型速度分析第 1，实时速度悬浮球第 2
+BUILTIN_PLUGIN_ORDER = (
+    "model-speed-analysis",
+    "speed-monitor-orb",
+    "price-radar",
+    "cost-trend-curve",
+    "today-cost",
+)
 PLUGIN_PERMISSIONS = (
     "stats:read",
     "timeseries:read",
@@ -3226,14 +3234,23 @@ def import_plugin_zip(
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _plugin_order_key(pid: str) -> Tuple[int, str]:
+    try:
+        return (BUILTIN_PLUGIN_ORDER.index(pid), pid)
+    except ValueError:
+        return (len(BUILTIN_PLUGIN_ORDER), pid)
+
+
 def list_installed_plugins() -> List[Dict[str, Any]]:
     with _PLUGIN_LOCK:
         _ensure_plugin_dirs()
         reg = _read_registry()
         items: List[Dict[str, Any]] = []
-        for child in sorted(PLUGINS_INSTALLED_DIR.iterdir()):
-            if not child.is_dir() or child.name.startswith("."):
-                continue
+        dirs = sorted(
+            (p for p in PLUGINS_INSTALLED_DIR.iterdir() if p.is_dir() and not p.name.startswith(".")),
+            key=lambda p: _plugin_order_key(p.name),
+        )
+        for child in dirs:
             try:
                 manifest = parse_plugin_manifest(child)
             except Exception as e:
@@ -3417,9 +3434,11 @@ def list_example_plugins() -> List[Dict[str, Any]]:
         return []
     installed_ids = {p["id"] for p in list_installed_plugins()}
     out: List[Dict[str, Any]] = []
-    for child in sorted(PLUGIN_EXAMPLES_DIR.iterdir()):
-        if not child.is_dir() or child.name.startswith("."):
-            continue
+    dirs = sorted(
+        (p for p in PLUGIN_EXAMPLES_DIR.iterdir() if p.is_dir() and not p.name.startswith(".")),
+        key=lambda p: _plugin_order_key(p.name),
+    )
+    for child in dirs:
         try:
             mf = parse_plugin_manifest(child)
         except Exception:
