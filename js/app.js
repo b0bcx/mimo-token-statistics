@@ -1878,17 +1878,17 @@
                ${t.id ? `role="button" tabindex="0" aria-expanded="${open}"` : ""}>
             <div class="t-model">${escapeHtml(t.model)}</div>
             <div class="t-tok">${formatTok(t.total)} · 命中 ${hit}% · ${escapeHtml(t.priced ? t.cost_fmt : "—")}</div>
-            ${turnKindsHtml(t.kinds)}
             <div class="t-bar" title="入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}">
               <i style="width:${pIn}%;background:var(--blue)"></i>
               <i style="width:${pOut}%;background:var(--violet)"></i>
               <i style="width:${pCache}%;background:var(--cyan)"></i>
             </div>
-            <div class="t-io">入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}</div>
-            <div class="t-io t-speed">${formatTps(t.tps)} · 首字 ${formatMs(t.ttft_ms)} · 总耗时 ${formatMs(t.elapsed_ms)}</div>
-            <div class="t-time"><span>${escapeHtml(t.time_label)}</span>${
-              t.id ? `<span class="t-caret" aria-hidden="true"></span>` : ""
-            }</div>
+            <div class="t-io">入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)} · ${formatTps(t.tps)} · 首字 ${formatMs(t.ttft_ms)} · 总耗时 ${formatMs(t.elapsed_ms)}</div>
+            <div class="t-time">
+              <span class="t-ts">${escapeHtml(t.time_label)}</span>
+              ${turnKindsHtml(t.kinds)}
+              ${t.id ? `<span class="t-caret" aria-hidden="true"></span>` : ""}
+            </div>
           </div>${turnDetailHtml(t.id)}`;
             })
             .join("") || `<div class="turn-item"><div class="t-model">无请求记录</div></div>`);
@@ -1933,7 +1933,8 @@
   // 一次请求 = 一次模型调用，内部按发生顺序排着思考 / 正文 / 工具调用。
   // 思考长度从 0 到十几万字符都有，单块用自己的滚动容器兜住，不撑破抽屉。
 
-  // 折叠状态下先把「这条里头有什么」标出来，省得逐条点开找
+  // 折叠状态下先把「这条里头有什么」标出来，省得逐条点开找。
+  // 只回标签本身，位置交给调用方——它贴着时间那行排，不额外占一行高度。
   const TURN_TOOL_BADGES = 4;
 
   function turnKindsHtml(kinds) {
@@ -1948,7 +1949,7 @@
     if (tools.length > TURN_TOOL_BADGES) {
       chips.push(`<span class="tk tk-more">+${tools.length - TURN_TOOL_BADGES}</span>`);
     }
-    return chips.length ? `<div class="t-kinds">${chips.join("")}</div>` : "";
+    return chips.join("");
   }
 
   function turnDetailHtml(id) {

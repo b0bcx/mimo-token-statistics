@@ -1887,22 +1887,20 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
 }
 .turn-item .t-time {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
   font-size: 11px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.turn-item .t-ts {
+  margin-right: 2px;
 }
 
-/* 折叠时的「里头有什么」小标签，颜色沿用展开后对应块的色系 */
-.turn-item .t-kinds {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
+/* 折叠时的「里头有什么」小标签，挤在时间那一行，不额外占高度。
+   颜色沿用展开后对应块的色系，点开前就能对上号。 */
 .tk {
   font-size: 10px;
   line-height: 1.5;
@@ -1965,14 +1963,9 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   border-color: var(--accent);
   background: var(--surface-2);
 }
-.turn-item[data-mid] .t-time {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .t-caret {
   flex: none;
+  margin-left: auto;
   width: 0;
   height: 0;
   border-left: 5px solid var(--text-3);
@@ -3556,11 +3549,6 @@ select.price-input {
 
 /* 费用 / 速度的细节样式 */
 .dk.dk-speed .v { color: var(--text); }
-.turn-item .t-io.t-speed {
-  color: var(--text-3);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
 
 @media (max-width: 720px) {
   .set-tabs { padding: 10px 12px; overflow-x: auto; }
