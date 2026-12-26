@@ -88,6 +88,9 @@
     drawerId: null,
     drawerLoading: false,
     drawerQueued: false,
+    // 抽屉里展开了思考过程的请求；自动刷新会重绘整个列表，靠这两个集合把展开状态续上
+    turnOpen: new Set(),
+    turnData: new Map(),
   };
 
   function persistOpenRanks() {
@@ -1748,6 +1751,11 @@
       return;
     }
     state.drawerLoading = true;
+    // 换会话就丢掉上一条会话的展开状态，避免 message_id 万一撞上时张冠李戴
+    if (state.drawerId !== id) {
+      state.turnOpen.clear();
+      state.turnData.clear();
+    }
     state.drawerId = id;
     const drawer = $("#drawer");
     const backdrop = $("#drawer-backdrop");
@@ -1864,8 +1872,10 @@
               const cr = t.cache_read || 0;
               const cw = t.cache_write || 0;
               const hit = cr + cw + (t.input || 0) > 0 ? Math.round((cr / (cr + cw + (t.input || 0))) * 100) : 0;
+              const open = !!t.id && state.turnOpen.has(t.id);
               return `
-          <div class="turn-item">
+          <div class="turn-item${open ? " open" : ""}" data-mid="${escapeHtml(t.id || "")}"
+               ${t.id ? `role="button" tabindex="0" aria-expanded="${open}"` : ""}>
             <div class="t-model">${escapeHtml(t.model)}</div>
             <div class="t-tok">${formatTok(t.total)} · 命中 ${hit}% · ${escapeHtml(t.priced ? t.cost_fmt : "—")}</div>
             <div class="t-bar" title="入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}">
@@ -1875,8 +1885,10 @@
             </div>
             <div class="t-io">入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}</div>
             <div class="t-io t-speed">${formatTps(t.tps)} · 首字 ${formatMs(t.ttft_ms)} · 总耗时 ${formatMs(t.elapsed_ms)}</div>
-            <div class="t-time">${escapeHtml(t.time_label)}</div>
-          </div>`;
+            <div class="t-time"><span>${escapeHtml(t.time_label)}</span>${
+              t.id ? `<span class="t-caret" aria-hidden="true"></span>` : ""
+            }</div>
+          </div>${turnDetailHtml(t.id)}`;
             })
             .join("") || `<div class="turn-item"><div class="t-model">无请求记录</div></div>`);
         if (silent) turns.scrollTop = turnsScroll;
@@ -1895,6 +1907,10 @@
   // 主页数据刷新时同步刷新弹窗内容（保持滚动位置，不闪「加载中」）
   function scheduleDrawerRefresh() {
     if (!state.drawerId || !drawerOpen()) return;
+    // 只留还展开着的那几份：收起后再点开要重新取，免得看到上一轮的旧快照
+    for (const id of state.turnData.keys()) {
+      if (!state.turnOpen.has(id)) state.turnData.delete(id);
+    }
     openDrawer(state.drawerId, { silent: true });
   }
 
@@ -1908,6 +1924,114 @@
     drawer?.setAttribute("aria-hidden", "true");
     if (backdrop) backdrop.hidden = true;
     if (drawerWasOpen) lockScroll(false);
+    state.turnOpen.clear();
+    state.turnData.clear();
+  }
+
+  // ── turn detail（点开一条请求看它内部怎么想的）──────────────
+  // 一次请求 = 一次模型调用，内部按发生顺序排着思考 / 正文 / 工具调用。
+  // 思考长度从 0 到十几万字符都有，单块用自己的滚动容器兜住，不撑破抽屉。
+
+  function turnDetailHtml(id) {
+    if (!id || !state.turnOpen.has(id)) return "";
+    const d = state.turnData.get(id);
+    return `<div class="turn-detail" data-detail="${escapeHtml(id)}">${
+      d ? renderTurnDetail(d) : `<div class="td-loading">正在读取这次请求…</div>`
+    }</div>`;
+  }
+
+  function renderTurnDetail(d) {
+    const t = d.tokens || {};
+    const th = d.thinking || {};
+    const bits = [];
+    bits.push(
+      th.blocks
+        ? `思考 ${th.blocks} 段 · ${exact(th.chars)} 字 · ${formatMs(th.ms)}`
+        : "这次请求没有留下思考"
+    );
+    if (d.tool_count) bits.push(`工具 ${d.tool_count} 次`);
+    if (d.finish_reason) bits.push(`结束于 ${d.finish_reason}`);
+
+    const blocks = (d.blocks || []).map(renderTurnBlock).join("");
+    return `
+      <div class="td-head">
+        <span class="td-io">入 ${exact(t.input)} · 出 ${exact(t.output)} · 思考 ${exact(t.reasoning)}</span>
+        <span class="td-sub">${escapeHtml(bits.join(" · "))}</span>
+      </div>
+      <div class="td-blocks">${blocks || `<div class="td-empty">这次请求没有留下可读内容</div>`}</div>`;
+  }
+
+  function renderTurnBlock(b) {
+    const cut = (raw) =>
+      b.truncated ? `<div class="td-cut">原文 ${exact(b.chars)} 字，这里只显示前 ${exact(raw)} 字</div>` : "";
+    if (b.kind === "thinking") {
+      return `
+        <div class="td-block td-thinking">
+          <div class="td-block-head">
+            <span class="td-tag">思考</span>
+            <span class="td-mini">${exact(b.chars)} 字 · ${formatMs(b.ms)}</span>
+          </div>
+          <div class="td-text">${escapeHtml(b.text)}${cut(b.text.length)}</div>
+        </div>`;
+    }
+    if (b.kind === "text") {
+      return `
+        <div class="td-block td-say">
+          <div class="td-block-head">
+            <span class="td-tag td-tag-say">正文</span>
+            <span class="td-mini">${exact(b.chars)} 字</span>
+          </div>
+          <div class="td-text">${escapeHtml(b.text)}${cut(b.text.length)}</div>
+        </div>`;
+    }
+    return `
+      <div class="td-block td-tool">
+        <div class="td-block-head">
+          <span class="td-tag td-tag-tool">${escapeHtml(b.tool)}</span>
+          <span class="td-mini">${escapeHtml(b.status || "")}${b.ms ? ` · ${formatMs(b.ms)}` : ""}</span>
+        </div>
+        ${b.label ? `<div class="td-tool-label">${escapeHtml(b.label)}</div>` : ""}
+      </div>`;
+  }
+
+  function turnDetailNode(id) {
+    return [...document.querySelectorAll("#drawer-turns .turn-detail")].find((el) => el.dataset.detail === id);
+  }
+
+  async function toggleTurn(id, item) {
+    if (!id || !item) return;
+    if (state.turnOpen.has(id)) {
+      state.turnOpen.delete(id);
+      item.classList.remove("open");
+      item.setAttribute("aria-expanded", "false");
+      turnDetailNode(id)?.remove();
+      return;
+    }
+
+    state.turnOpen.add(id);
+    item.classList.add("open");
+    item.setAttribute("aria-expanded", "true");
+
+    const box = document.createElement("div");
+    box.className = "turn-detail";
+    box.dataset.detail = id;
+    const cached = state.turnData.get(id);
+    box.innerHTML = cached ? renderTurnDetail(cached) : `<div class="td-loading">正在读取这次请求…</div>`;
+    item.after(box);
+    if (cached) return;
+
+    try {
+      const d = await fetchJSON(`/api/turn?id=${encodeURIComponent(id)}`);
+      if (!d.ok) throw new Error(d.error || "加载失败");
+      state.turnData.set(id, d);
+      // 读回来的时候用户可能已经收起、或者抽屉里已经换成别的会话
+      if (!state.turnOpen.has(id)) return;
+      const live = turnDetailNode(id);
+      if (live) live.innerHTML = renderTurnDetail(d);
+    } catch (err) {
+      const live = turnDetailNode(id);
+      if (live) live.innerHTML = `<div class="td-empty">读取失败：${escapeHtml(err.message)}</div>`;
+    }
   }
 
   // ── insights ──────────────────────────────────────────────
@@ -3647,6 +3771,18 @@
     $("#live-pill")?.addEventListener("click", toggleAutoRefresh);
     $("#drawer-close")?.addEventListener("click", closeDrawer);
     $("#drawer-backdrop")?.addEventListener("click", closeDrawer);
+    // 每次请求点开看内部：思考 / 正文 / 工具按发生顺序铺开
+    $("#drawer-turns")?.addEventListener("click", (e) => {
+      const item = e.target.closest(".turn-item[data-mid]");
+      if (item) toggleTurn(item.dataset.mid, item);
+    });
+    $("#drawer-turns")?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const item = e.target.closest(".turn-item[data-mid]");
+      if (!item) return;
+      e.preventDefault();
+      toggleTurn(item.dataset.mid, item);
+    });
     // 遮罩上的滚轮/触摸不带动底层页面
     const backdrop = $("#drawer-backdrop");
     const blockScroll = (e) => {

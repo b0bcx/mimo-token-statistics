@@ -1816,6 +1816,7 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         bump_speed(st, parsed)
         turns.append(
             {
+                "id": mid,
                 "time": tc,
                 "time_label": datetime.fromtimestamp(tc / 1000).strftime("%m-%d %H:%M:%S") if tc else "",
                 "model": parsed["model"],
@@ -1857,6 +1858,154 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         "first_req_label": turns[0]["time_label"][:11] if turns else "",
         "last_req_label": turns[-1]["time_label"][:11] if turns else "",
         "turns": turns[-200:],
+    }
+    cache_set(cache_key, result)
+    return result
+
+
+# 单段思考/正文的返回上限。全库思考文本中位数约 760 字符、90 分位约 4.3k，
+# 但存在 17 万字符的极端样本——超出部分只回开头，前端据 truncated 提示原文长度。
+TURN_BLOCK_CAP = 20000
+
+_TOOL_ARG_KEYS = ("description", "command", "file_path", "path", "pattern", "query", "url")
+
+
+def _clip_block(text: str) -> Tuple[str, bool]:
+    if len(text) <= TURN_BLOCK_CAP:
+        return text, False
+    return text[:TURN_BLOCK_CAP], True
+
+
+def _span_ms(span: Any) -> int:
+    if not isinstance(span, dict):
+        return 0
+    start = int(span.get("start") or 0)
+    end = int(span.get("end") or 0)
+    return max(0, end - start) if start and end else 0
+
+
+def _tool_arg_line(state: Dict[str, Any]) -> str:
+    """工具块的一行说明：优先用参数里最有信息量的那个字段。"""
+    args = state.get("input")
+    if not isinstance(args, dict):
+        return ""
+    for k in _TOOL_ARG_KEYS:
+        v = args.get(k)
+        if isinstance(v, str) and v.strip():
+            v = " ".join(v.split())
+            return v if len(v) <= 120 else v[:120] + "…"
+    return ""
+
+
+def turn_detail(message_id: str) -> Dict[str, Any]:
+    """单次请求的内部结构：思考 / 正文 / 工具调用，按发生顺序排成时间线。
+
+    抽屉里的「每次请求」只是汇总数字，点开某一条才走这里。
+    不能并进 session_detail——思考文本体积差三个数量级，会把整包拖崩。
+    """
+    cache_key = f"turn:{message_id}"
+    hit = cache_get(cache_key)
+    if hit is not None:
+        return hit
+
+    conn = open_db()
+    try:
+        c = conn.cursor()
+        meta = c.execute(
+            "SELECT session_id, data, time_created FROM message WHERE id = ?",
+            (message_id,),
+        ).fetchone()
+        if not meta:
+            return {"ok": False, "error": "请求不存在"}
+        # 同一条消息的 part 常在同一毫秒落库，time_created 打平时靠 rowid 还原生成顺序
+        rows = c.execute(
+            "SELECT data FROM part WHERE message_id = ? ORDER BY time_created ASC, rowid ASC",
+            (message_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    load_prices()
+    created = int(meta["time_created"] or 0)
+    parsed = parse_tokens(meta["data"], created)
+    if not parsed:
+        return {"ok": False, "error": "这条消息没有 token 记录"}
+
+    blocks: List[Dict[str, Any]] = []
+    think_chars = 0
+    think_ms = 0
+    finish_reason = ""
+    timing: Dict[str, Any] = {}
+    tool_n = 0
+
+    for row in rows:
+        try:
+            p = json.loads(row["data"])
+        except Exception:
+            continue
+        if not isinstance(p, dict):
+            continue
+        kind = p.get("type")
+
+        if kind == "reasoning":
+            text = p.get("text") or ""
+            if not text:
+                continue
+            ms = _span_ms(p.get("time"))
+            clipped, cut = _clip_block(text)
+            think_chars += len(text)
+            think_ms += ms
+            blocks.append(
+                {"kind": "thinking", "text": clipped, "chars": len(text), "ms": ms, "truncated": cut}
+            )
+        elif kind == "text":
+            text = p.get("text") or ""
+            if not text.strip():
+                continue
+            clipped, cut = _clip_block(text)
+            blocks.append({"kind": "text", "text": clipped, "chars": len(text), "truncated": cut})
+        elif kind == "tool":
+            state = p.get("state")
+            if not isinstance(state, dict):
+                state = {}
+            tool_n += 1
+            blocks.append(
+                {
+                    "kind": "tool",
+                    "tool": p.get("tool") or "tool",
+                    "label": state.get("title") or _tool_arg_line(state),
+                    "status": state.get("status") or "",
+                    "ms": _span_ms(state.get("time")),
+                }
+            )
+        elif kind == "step-finish":
+            finish_reason = p.get("reason") or finish_reason
+            if isinstance(p.get("timing"), dict):
+                timing = p["timing"]
+
+    result = {
+        "ok": True,
+        "id": message_id,
+        "session_id": meta["session_id"],
+        "model": parsed["model"],
+        "provider": parsed["provider"],
+        "time_label": datetime.fromtimestamp((parsed["msg_time"] or created) / 1000).strftime("%m-%d %H:%M:%S"),
+        "tokens": {
+            "input": parsed["input"],
+            "output": parsed["output"],
+            "reasoning": parsed["reasoning"],
+            "cache_read": parsed["cache_read"],
+            "cache_write": parsed["cache_write"],
+            "total": parsed["total"],
+        },
+        "cost_fmt": format_money(parsed.get("cost") or 0.0),
+        "priced": bool(parsed.get("priced")),
+        "ttft_ms": timing.get("ttftMs"),
+        "decode_ms": timing.get("decodeMs"),
+        "finish_reason": finish_reason,
+        "thinking": {"chars": think_chars, "ms": think_ms, "blocks": sum(1 for b in blocks if b["kind"] == "thinking")},
+        "tool_count": tool_n,
+        "blocks": blocks,
     }
     cache_set(cache_key, result)
     return result
@@ -4741,6 +4890,17 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 try:
                     self._json(session_detail(sid))
+                except Exception as e:
+                    self._json({"ok": False, "error": str(e)}, 500)
+                return
+
+            if path == "/api/turn":
+                mid = qs.get("id", "")
+                if not mid:
+                    self._json({"ok": False, "error": "missing id"}, 400)
+                    return
+                try:
+                    self._json(turn_detail(mid))
                 except Exception as e:
                     self._json({"ok": False, "error": str(e)}, 500)
                 return
