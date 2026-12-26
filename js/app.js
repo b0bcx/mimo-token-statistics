@@ -1986,8 +1986,8 @@
       for (const x of k.tools || []) tools.add(x.name);
     }
     const opts = [`<option value="">全部内容</option>`];
-    if (hasThink) opts.push(`<option value="reasoning">有思考</option>`);
-    if (hasText) opts.push(`<option value="text">有正文</option>`);
+    if (hasThink) opts.push(`<option value="reasoning">含思考</option>`);
+    if (hasText) opts.push(`<option value="text">含正文</option>`);
     [...tools].sort().forEach((name) => {
       opts.push(`<option value="tool:${escapeHtml(name)}">含 ${escapeHtml(name)}</option>`);
     });
