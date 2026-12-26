@@ -337,7 +337,19 @@
         <div id="drawer-models" class="drawer-model-list"></div>
       </section>
       <section class="modal-section">
-        <h3 class="modal-h3">每次请求 <span class="modal-hint" id="drawer-turns-hint"></span></h3>
+        <div class="modal-h3-row">
+          <h3 class="modal-h3">每次请求 <span class="modal-hint" id="drawer-turns-hint"></span></h3>
+          <div class="turn-tools">
+            <div class="turn-legend">
+              <span class="leg"><i class="sw" style="background:var(--blue)"></i>入</span>
+              <span class="leg"><i class="sw" style="background:var(--violet)"></i>出</span>
+              <span class="leg"><i class="sw" style="background:var(--cyan)"></i>缓存</span>
+            </div>
+            <select id="turn-filter" class="select select-sm" aria-label="按内容筛选请求">
+              <option value="">全部内容</option>
+            </select>
+          </div>
+        </div>
         <div id="drawer-turns" class="turn-list"></div>
       </section>
     </div>

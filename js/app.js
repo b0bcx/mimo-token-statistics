@@ -91,6 +91,8 @@
     // 抽屉里展开了思考过程的请求；自动刷新会重绘整个列表，靠这两个集合把展开状态续上
     turnOpen: new Set(),
     turnData: new Map(),
+    // 请求列表的内容筛选："" / "reasoning" / "text" / "tool:<名字>"
+    turnFilter: "",
   };
 
   function persistOpenRanks() {
@@ -1852,17 +1854,18 @@
         const all = d.turns || [];
         const hint = $("#drawer-turns-hint");
         const totalTurns = d.totals?.turns || all.length;
-        if (hint) hint.textContent = all.length ? `显示最近 ${Math.min(50, all.length)} / ${exact(totalTurns)} 条` : "";
-        const rows = all.slice().reverse().slice(0, 50);
-        const legend = `
-          <div class="turn-legend">
-            <span class="leg"><i class="sw" style="background:var(--blue)"></i>入</span>
-            <span class="leg"><i class="sw" style="background:var(--violet)"></i>出</span>
-            <span class="leg"><i class="sw" style="background:var(--cyan)"></i>缓存</span>
-          </div>`;
+        fillTurnFilter(all);
+        const matched = all.filter(turnMatchesFilter);
+        const rows = matched.slice(-50).reverse();
+        if (hint) {
+          hint.textContent = all.length
+            ? state.turnFilter
+              ? `匹配 ${exact(matched.length)} 条，显示最近 ${rows.length} 条`
+              : `显示最近 ${rows.length} / ${exact(totalTurns)} 条`
+            : "";
+        }
         turns.innerHTML =
-          legend +
-          (rows
+          rows
             .map((t) => {
               const cache = (t.cache_read || 0) + (t.cache_write || 0);
               const sum = (t.total || 1) || 1;
@@ -1891,7 +1894,10 @@
             </div>
           </div>${turnDetailHtml(t.id)}`;
             })
-            .join("") || `<div class="turn-item"><div class="t-model">无请求记录</div></div>`);
+            .join("") ||
+          `<div class="turn-item"><div class="t-model">${
+            state.turnFilter ? "没有符合筛选的请求" : "无请求记录"
+          }</div></div>`;
         if (silent) turns.scrollTop = turnsScroll;
       }
     } catch (err) {
@@ -1952,6 +1958,51 @@
     return chips.join("");
   }
 
+  // 请求列表的内容筛选：只看有思考的、有正文的，或某一种工具
+  function turnMatchesFilter(t) {
+    const f = state.turnFilter;
+    if (!f) return true;
+    const k = t.kinds || {};
+    if (f === "reasoning") return !!k.reasoning;
+    if (f === "text") return !!k.text;
+    if (f.indexOf("tool:") === 0) {
+      const name = f.slice(5);
+      return (k.tools || []).some((x) => x.name === name);
+    }
+    return true;
+  }
+
+  // 下拉里只列这个会话真出现过的内容，空选项不占位
+  function fillTurnFilter(list) {
+    const sel = $("#turn-filter");
+    if (!sel) return;
+    const tools = new Set();
+    let hasThink = false;
+    let hasText = false;
+    for (const t of list) {
+      const k = t.kinds || {};
+      if (k.reasoning) hasThink = true;
+      if (k.text) hasText = true;
+      for (const x of k.tools || []) tools.add(x.name);
+    }
+    const opts = [`<option value="">全部内容</option>`];
+    if (hasThink) opts.push(`<option value="reasoning">有思考</option>`);
+    if (hasText) opts.push(`<option value="text">有正文</option>`);
+    [...tools].sort().forEach((name) => {
+      opts.push(`<option value="tool:${escapeHtml(name)}">含 ${escapeHtml(name)}</option>`);
+    });
+    const html = opts.join("");
+    if (sel.dataset.sig !== html) {
+      sel.innerHTML = html;
+      sel.dataset.sig = html;
+    }
+    // 换了会话、原来的筛选值已经不存在，就退回全部
+    if (state.turnFilter && ![...sel.options].some((o) => o.value === state.turnFilter)) {
+      state.turnFilter = "";
+    }
+    sel.value = state.turnFilter;
+  }
+
   function turnDetailHtml(id) {
     if (!id || !state.turnOpen.has(id)) return "";
     const d = state.turnData.get(id);
@@ -1972,7 +2023,7 @@
     if (d.tool_count) bits.push(`工具 ${d.tool_count} 次`);
     if (d.finish_reason) bits.push(`结束于 ${d.finish_reason}`);
 
-    const blocks = (d.blocks || []).map(renderTurnBlock).join("");
+    const blocks = mergeToolRuns(d.blocks || []).map(renderTurnBlock).join("");
     return `
       <div class="td-head">
         <span class="td-io">${io.join(" · ")}</span>
@@ -1981,37 +2032,102 @@
       ${blocks ? `<div class="td-blocks">${blocks}</div>` : ""}`;
   }
 
+  // 相邻的同一工具（连着读三个文件、连跑两条命令）收成一条，避免一屏全是卡片。
+  // 只有彼此紧挨着才合并，中间夹着思考或正文就各算各的。
+  function mergeToolRuns(blocks) {
+    const out = [];
+    for (const b of blocks) {
+      const last = out[out.length - 1];
+      if (b.kind === "tool" && last && last.kind === "tool-run" && last.tool === b.tool) {
+        last.items.push(b);
+        last.ms += b.ms || 0;
+        continue;
+      }
+      if (b.kind === "tool") {
+        out.push({ kind: "tool-run", tool: b.tool, items: [b], ms: b.ms || 0 });
+        continue;
+      }
+      out.push(b);
+    }
+    return out;
+  }
+
   function renderTurnBlock(b) {
-    const cut = (raw) =>
-      b.truncated ? `<div class="td-cut">原文 ${exact(b.chars)} 字，这里只显示前 ${exact(raw)} 字</div>` : "";
-    if (b.kind === "thinking") {
+    if (b.kind === "thinking" || b.kind === "text") {
+      const thinking = b.kind === "thinking";
+      const meta = thinking ? `${exact(b.chars)} 字 · ${formatMs(b.ms)}` : `${exact(b.chars)} 字`;
+      // 截断提示放在滚动容器外面，免得被一起复制走
+      const cut = b.truncated
+        ? `<div class="td-cut">原文 ${exact(b.chars)} 字，这里只显示前 ${exact(b.text.length)} 字</div>`
+        : "";
       return `
-        <div class="td-block td-thinking">
+        <div class="td-block ${thinking ? "td-thinking" : "td-say"}">
           <div class="td-block-head">
-            <span class="td-tag">思考</span>
-            <span class="td-mini">${exact(b.chars)} 字 · ${formatMs(b.ms)}</span>
+            <span class="td-tag ${thinking ? "" : "td-tag-say"}">${thinking ? "思考" : "正文"}</span>
+            <span class="td-mini">${meta}</span>
+            <button type="button" class="td-copy">复制</button>
           </div>
-          <div class="td-text">${escapeHtml(b.text)}${cut(b.text.length)}</div>
+          <div class="td-text">${escapeHtml(b.text)}</div>${cut}
         </div>`;
     }
-    if (b.kind === "text") {
+    if (b.kind === "tool-run") return renderToolRun(b);
+    return "";
+  }
+
+  function renderToolRun(run) {
+    const items = run.items || [];
+    if (items.length === 1) {
+      const b = items[0];
       return `
-        <div class="td-block td-say">
+        <div class="td-block td-tool">
           <div class="td-block-head">
-            <span class="td-tag td-tag-say">正文</span>
-            <span class="td-mini">${exact(b.chars)} 字</span>
+            <span class="td-tag td-tag-tool">${escapeHtml(b.tool)}</span>
+            <span class="td-mini">${escapeHtml(b.status || "")}${b.ms ? ` · ${formatMs(b.ms)}` : ""}</span>
           </div>
-          <div class="td-text">${escapeHtml(b.text)}${cut(b.text.length)}</div>
+          ${b.label ? `<div class="td-tool-label">${escapeHtml(b.label)}</div>` : ""}
         </div>`;
     }
-    return `
-      <div class="td-block td-tool">
-        <div class="td-block-head">
-          <span class="td-tag td-tag-tool">${escapeHtml(b.tool)}</span>
+    const calls = items
+      .map(
+        (b) => `
+        <div class="td-tool-call">
+          <span class="td-tool-label">${escapeHtml(b.label || "—")}</span>
           <span class="td-mini">${escapeHtml(b.status || "")}${b.ms ? ` · ${formatMs(b.ms)}` : ""}</span>
-        </div>
-        ${b.label ? `<div class="td-tool-label">${escapeHtml(b.label)}</div>` : ""}
-      </div>`;
+        </div>`
+      )
+      .join("");
+    return `
+      <details class="td-block td-tool td-tool-run">
+        <summary>
+          <span class="td-tag td-tag-tool">${escapeHtml(run.tool)}</span>
+          <span class="td-mini">×${items.length}${run.ms ? ` · 累计 ${formatMs(run.ms)}` : ""}</span>
+        </summary>
+        <div class="td-tool-list">${calls}</div>
+      </details>`;
+  }
+
+  // 剪贴板 API 只在安全上下文可用，而这个服务常被局域网 http 地址打开，
+  // 那里 navigator.clipboard 是空的，所以留一条 textarea + execCommand 的旧路。
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {}
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;top:-1000px;left:0;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
   }
 
   function turnDetailNode(id) {
@@ -3795,6 +3911,23 @@
     $("#drawer-turns")?.addEventListener("click", (e) => {
       const item = e.target.closest(".turn-item[data-mid]");
       if (item) toggleTurn(item.dataset.mid, item);
+    });
+    // 复制按钮在展开出来的块里，先于上面的展开判断拦下来
+    $("#drawer-turns")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".td-copy");
+      if (!btn) return;
+      const text = btn.closest(".td-block")?.querySelector(".td-text")?.textContent || "";
+      if (!text) return;
+      btn.textContent = (await copyText(text)) ? "已复制" : "复制失败";
+      if (btn.textContent === "已复制") btn.classList.add("done");
+      setTimeout(() => {
+        btn.textContent = "复制";
+        btn.classList.remove("done");
+      }, 1200);
+    });
+    $("#turn-filter")?.addEventListener("change", (e) => {
+      state.turnFilter = e.target.value || "";
+      if (state.drawerId) openDrawer(state.drawerId, { silent: true });
     });
     $("#drawer-turns")?.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;

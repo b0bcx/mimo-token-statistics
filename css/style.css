@@ -1726,6 +1726,27 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   font-weight: 700;
   color: var(--text-2);
 }
+/* 标题、图例、筛选器共用一行，别让图例单独占掉一条 */
+.modal-h3-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.turn-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.select-sm {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  border-radius: 7px;
+  max-width: 160px;
+}
 .modal-hint {
   font-weight: 500;
   color: var(--text-3);
@@ -2073,6 +2094,76 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   color: var(--text-2);
   word-break: break-all;
   line-height: 1.45;
+}
+
+/* 相邻同工具收成一条：默认折叠，点开才逐次列出 */
+.td-tool-run > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  list-style: none;
+}
+.td-tool-run > summary::-webkit-details-marker {
+  display: none;
+}
+.td-tool-run > summary::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 4px solid var(--text-3);
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  transition: transform 0.15s ease;
+}
+.td-tool-run[open] > summary::before {
+  transform: rotate(90deg);
+  border-left-color: var(--cyan);
+}
+.td-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.td-tool-call {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.td-tool-call .td-tool-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.td-tool-call .td-mini {
+  flex: none;
+}
+
+/* 复制按钮贴在块头右侧 */
+.td-copy {
+  margin-left: auto;
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  font: inherit;
+  font-size: 10.5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.td-copy:hover {
+  color: var(--text-2);
+  border-color: var(--text-3);
+}
+.td-copy.done {
+  color: var(--green);
+  border-color: var(--green);
 }
 .td-cut {
   margin-top: 6px;
