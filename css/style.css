@@ -1894,6 +1894,40 @@ html[data-theme="dark"] #btn-theme .ic-moon { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 折叠时的「里头有什么」小标签，颜色沿用展开后对应块的色系 */
+.turn-item .t-kinds {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tk {
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tk-think {
+  color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+}
+.tk-say {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+}
+.tk-tool {
+  font-family: var(--mono);
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+}
+.tk-more {
+  color: var(--text-3);
+}
 .turn-item .t-io {
   grid-column: 1 / -1;
   font-size: 11px;

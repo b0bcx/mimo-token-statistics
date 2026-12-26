@@ -1878,6 +1878,7 @@
                ${t.id ? `role="button" tabindex="0" aria-expanded="${open}"` : ""}>
             <div class="t-model">${escapeHtml(t.model)}</div>
             <div class="t-tok">${formatTok(t.total)} · 命中 ${hit}% · ${escapeHtml(t.priced ? t.cost_fmt : "—")}</div>
+            ${turnKindsHtml(t.kinds)}
             <div class="t-bar" title="入/出/缓存 ${formatTok(t.input)} / ${formatTok(t.output)} / ${formatTok(cache)}">
               <i style="width:${pIn}%;background:var(--blue)"></i>
               <i style="width:${pOut}%;background:var(--violet)"></i>
@@ -1932,6 +1933,24 @@
   // 一次请求 = 一次模型调用，内部按发生顺序排着思考 / 正文 / 工具调用。
   // 思考长度从 0 到十几万字符都有，单块用自己的滚动容器兜住，不撑破抽屉。
 
+  // 折叠状态下先把「这条里头有什么」标出来，省得逐条点开找
+  const TURN_TOOL_BADGES = 4;
+
+  function turnKindsHtml(kinds) {
+    if (!kinds) return "";
+    const chips = [];
+    if (kinds.reasoning) chips.push(`<span class="tk tk-think">思考</span>`);
+    if (kinds.text) chips.push(`<span class="tk tk-say">正文</span>`);
+    const tools = kinds.tools || [];
+    tools.slice(0, TURN_TOOL_BADGES).forEach((x) => {
+      chips.push(`<span class="tk tk-tool">${escapeHtml(x.name)}${x.n > 1 ? ` ×${x.n}` : ""}</span>`);
+    });
+    if (tools.length > TURN_TOOL_BADGES) {
+      chips.push(`<span class="tk tk-more">+${tools.length - TURN_TOOL_BADGES}</span>`);
+    }
+    return chips.length ? `<div class="t-kinds">${chips.join("")}</div>` : "";
+  }
+
   function turnDetailHtml(id) {
     if (!id || !state.turnOpen.has(id)) return "";
     const d = state.turnData.get(id);
@@ -1943,22 +1962,22 @@
   function renderTurnDetail(d) {
     const t = d.tokens || {};
     const th = d.thinking || {};
+    // 只写这次真有的东西：没有思考就不提思考，别用「没有留下…」占位
+    const io = [`入 ${exact(t.input)}`, `出 ${exact(t.output)}`];
+    if (t.reasoning) io.push(`思考 ${exact(t.reasoning)}`);
+
     const bits = [];
-    bits.push(
-      th.blocks
-        ? `思考 ${th.blocks} 段 · ${exact(th.chars)} 字 · ${formatMs(th.ms)}`
-        : "这次请求没有留下思考"
-    );
+    if (th.blocks) bits.push(`思考 ${th.blocks} 段 · ${exact(th.chars)} 字 · ${formatMs(th.ms)}`);
     if (d.tool_count) bits.push(`工具 ${d.tool_count} 次`);
     if (d.finish_reason) bits.push(`结束于 ${d.finish_reason}`);
 
     const blocks = (d.blocks || []).map(renderTurnBlock).join("");
     return `
       <div class="td-head">
-        <span class="td-io">入 ${exact(t.input)} · 出 ${exact(t.output)} · 思考 ${exact(t.reasoning)}</span>
-        <span class="td-sub">${escapeHtml(bits.join(" · "))}</span>
+        <span class="td-io">${io.join(" · ")}</span>
+        ${bits.length ? `<span class="td-sub">${escapeHtml(bits.join(" · "))}</span>` : ""}
       </div>
-      <div class="td-blocks">${blocks || `<div class="td-empty">这次请求没有留下可读内容</div>`}</div>`;
+      ${blocks ? `<div class="td-blocks">${blocks}</div>` : ""}`;
   }
 
   function renderTurnBlock(b) {

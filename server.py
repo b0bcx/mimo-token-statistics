@@ -594,6 +594,46 @@ def first_part_times(
         return {}
 
 
+def part_kinds(conn: sqlite3.Connection, session_id: str) -> Dict[str, Dict[str, Any]]:
+    """每条消息里都有哪几类 part：思考、正文、以及各工具被调了几次。
+
+    抽屉的请求列表靠它在不展开的情况下标出「这条里头有什么」，所以口径要和
+    turn_detail 一致——空白正文不算正文，避免标了「正文」点开却是空的。
+    只扫单个会话的 part，和 first_part_times 同一量级。
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+    try:
+        c = conn.cursor()
+        c.execute(
+            """
+            SELECT message_id,
+                   SUM(CASE WHEN json_extract(data, '$.type') = 'reasoning'
+                             AND json_extract(data, '$.text') <> '' THEN 1 ELSE 0 END) AS n_reason,
+                   SUM(CASE WHEN json_extract(data, '$.type') = 'text'
+                             AND trim(json_extract(data, '$.text')) <> '' THEN 1 ELSE 0 END) AS n_text,
+                   GROUP_CONCAT(CASE WHEN json_extract(data, '$.type') = 'tool'
+                                     THEN json_extract(data, '$.tool') END) AS tools
+            FROM part
+            WHERE session_id = ?
+            GROUP BY message_id
+            """,
+            (session_id,),
+        )
+        for mid, n_reason, n_text, tools in c.fetchall():
+            counts: Dict[str, int] = {}
+            for name in (tools or "").split(","):
+                if name:
+                    counts[name] = counts.get(name, 0) + 1
+            out[mid] = {
+                "reasoning": int(n_reason or 0),
+                "text": int(n_text or 0),
+                "tools": [{"name": k, "n": v} for k, v in counts.items()],
+            }
+    except sqlite3.Error:
+        return {}
+    return out
+
+
 def fill_speed(it: Dict[str, Any], first_part: Optional[int]) -> None:
     """在 item 上补充 elapsed_ms / ttft_ms / decode_ms / tps（不可测时置 None）。"""
     it["elapsed_ms"] = None
@@ -1761,6 +1801,7 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         )
         rows = c.fetchall()
         first_parts = first_part_times(conn, session_id)
+        kinds = part_kinds(conn, session_id)
     finally:
         conn.close()
 
@@ -1817,6 +1858,7 @@ def session_detail(session_id: str) -> Dict[str, Any]:
         turns.append(
             {
                 "id": mid,
+                "kinds": kinds.get(mid, {}),
                 "time": tc,
                 "time_label": datetime.fromtimestamp(tc / 1000).strftime("%m-%d %H:%M:%S") if tc else "",
                 "model": parsed["model"],
